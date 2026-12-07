@@ -1,0 +1,36 @@
+# BYX devnet node on eth-serv. Replaces the old nohup start (byx-node-ctl.sh).
+# Starts at boot without anyone logging in, restarts if it crashes, and stops cleanly on shutdown.
+[Unit]
+Description=BYX devnet node (byxd, ports on 127.0.0.1 only)
+Wants=network-online.target
+After=network-online.target time-sync.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=buynnex
+Group=buynnex
+WorkingDirectory=/home/buynnex/byx-node
+ExecStart=/home/buynnex/byx-node/bin/byxd start --home /home/buynnex/byx-node/home
+StandardOutput=append:/home/buynnex/byx-node/byxd.log
+StandardError=append:/home/buynnex/byx-node/byxd.log
+Restart=on-failure
+RestartSec=10
+# clean stop: SIGTERM, up to 90 s to flush the database before SIGKILL
+KillSignal=SIGTERM
+TimeoutStopSec=90
+LimitNOFILE=65536
+Nice=5
+# hardening: the node can only write its own folder
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/home/buynnex/byx-node
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

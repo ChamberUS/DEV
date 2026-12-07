@@ -1,0 +1,11 @@
+[Unit]
+Description=Power on automatically after a power cut (iMac Z68 AFTERG3_EN=0)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/eth-serv-power-restore apply
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
