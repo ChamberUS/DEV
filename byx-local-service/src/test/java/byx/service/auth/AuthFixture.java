@@ -51,6 +51,21 @@ final class AuthFixture implements AutoCloseable {
             return sms;
         }
 
+        final Map<String, String> resetCodes = new HashMap<>();
+        final List<String> resetTo = new ArrayList<>();
+
+        public boolean emailConfigured() {
+            return configured;
+        }
+
+        public void deliverPasswordReset(Account a, char[] code) throws DeliveryException {
+            if (failDelivery) {
+                throw new DeliveryException();
+            }
+            resetCodes.put(a.id(), new String(code));
+            resetTo.add(a.email());
+        }
+
         public String startSms(Account a) throws DeliveryException {
             if (failDelivery) {
                 throw new DeliveryException();

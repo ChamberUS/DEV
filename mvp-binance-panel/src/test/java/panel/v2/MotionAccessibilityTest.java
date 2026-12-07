@@ -334,7 +334,7 @@ class MotionAccessibilityTest {
             registered.add(put.group(1));
         }
         registered.removeAll(v2ids);
-        assertEquals(new TreeSet<>(Set.of("t-bot", "t-strategies", "t-signals", "t-portfolio", "t-positions", "t-orders", "t-performance", "t-activity",
+        assertEquals(new TreeSet<>(Set.of("t-bot", "t-dex", "t-ledger", "t-safe", "t-strategies", "t-signals", "t-portfolio", "t-positions", "t-orders", "t-performance", "t-activity",
                 "t-wallet-verify", "sessions", "dataset", "labels", "features", "hypotheses", "validation", "execution", "paper", "live", "jobs", "logs", "users",
                 "settings")), registered, "every other View is V2; the rest is LEGACY / NO V2 REFERENCE and listed in the status doc");
     }

@@ -27,7 +27,9 @@ public final class AuthIpc {
             Map.entry("auth.verifySecondFactorSms", Set.of("session", "code")),
             Map.entry("auth.enrollTrustedDevice", Set.of("session")),
             Map.entry("auth.listTrustedDevices", Set.of("session")),
-            Map.entry("auth.revokeTrustedDevice", Set.of("session", "device")));
+            Map.entry("auth.revokeTrustedDevice", Set.of("session", "device")),
+            Map.entry("auth.beginPasswordReset", Set.of("identifier")),
+            Map.entry("auth.completePasswordReset", Set.of("challenge", "code", "next")));
     public static final Set<String> OPERATIONS = FIELDS.keySet();
 
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
@@ -124,6 +126,24 @@ public final class AuthIpc {
                         yield from(auth.changePassword(peerKey, t, c, n));
                     } finally {
                         java.util.Arrays.fill(c, '\0');
+                        java.util.Arrays.fill(n, '\0');
+                    }
+                }
+                case "auth.beginPasswordReset" -> {
+                    String u = text(req, "identifier");
+                    yield !USERNAME.matcher(u).matches() ? bad() : from(auth.beginPasswordReset(peerKey, u));
+                }
+                case "auth.completePasswordReset" -> {
+                    String ch = text(req, "challenge");
+                    String code = text(req, "code");
+                    String next = text(req, "next");
+                    if (!CHALLENGE.matcher(ch).matches() || !CODE.matcher(code).matches() || next.isEmpty() || next.length() > PASSWORD_MAX) {
+                        yield bad();
+                    }
+                    char[] n = next.toCharArray();
+                    try {
+                        yield from(auth.completePasswordReset(peerKey, ch, code, n));
+                    } finally {
                         java.util.Arrays.fill(n, '\0');
                     }
                 }

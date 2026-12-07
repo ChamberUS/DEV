@@ -66,7 +66,7 @@ public final class AuthorityClient implements AuthorityGateway, AutoCloseable {
                 } catch (IOException ignored) {
                     // o prazo estourou: a leitura abaixo falha
                 }
-            }, op.startsWith("wallet.") ? 15_000 : CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            }, op.startsWith("wallet.") ? 15_000 : op.startsWith("bot.") ? 45_000 : CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS); // bot.*: conta real fala com a corretora
             ObjectNode n = JSON.createObjectNode();
             n.put("v", 1);
             n.put("id", "c" + (++seq));
@@ -157,6 +157,46 @@ public final class AuthorityClient implements AuthorityGateway, AutoCloseable {
     }
 
     @Override
+    public Reply bot(String op, String mode) {
+        if (!java.util.Set.of("bot.status", "bot.start", "bot.stop", "bot.flatten", "bot.reset").contains(op)) {
+            return new Reply(false, "BAD_REQUEST", null);
+        }
+        return sessionCall(op, "mode", mode);
+    }
+
+    @Override
+    public Reply botCall(String op, String... fields) {
+        if (!java.util.Set.of("bot.status", "bot.stop", "bot.realConnect", "bot.realDisconnect", "bot.realArm", "bot.realKill", "bot.demoSettings", "bot.multiStatus", "bot.multiStart", "bot.multiStop", "bot.multiReset").contains(op) || fields.length % 2 != 0) {
+            return new Reply(false, "BAD_REQUEST", null);
+        }
+        return sessionCall(op, fields);
+    }
+
+    @Override
+    public Reply ledgerCall(String op, String... fields) {
+        if (!java.util.Set.of("ledger.status", "ledger.history", "ledger.refresh", "ledger.watchAdd", "ledger.watchRemove").contains(op) || fields.length % 2 != 0) {
+            return new Reply(false, "BAD_REQUEST", null);
+        }
+        return sessionCall(op, fields);
+    }
+
+    @Override
+    public Reply safeCall(String op, String... fields) {
+        if (!java.util.Set.of("safe.status", "safe.send", "safe.scan", "safe.swapIphone", "safe.cancel").contains(op) || fields.length % 2 != 0) {
+            return new Reply(false, "BAD_REQUEST", null);
+        }
+        return sessionCall(op, fields);
+    }
+
+    @Override
+    public Reply dexCall(String op, String... fields) {
+        if (!java.util.Set.of("dex.status", "dex.create", "dex.wrap", "dex.trade", "dex.setReturn", "dex.testReturn", "dex.returnAll").contains(op) || fields.length % 2 != 0) {
+            return new Reply(false, "BAD_REQUEST", null);
+        }
+        return sessionCall(op, fields);
+    }
+
+    @Override
     public Reply login(String identifier, char[] password) {
         Reply r = call("auth.password", "username", identifier, "password", new String(password));
         java.util.Arrays.fill(password, '\0');
@@ -166,6 +206,20 @@ public final class AuthorityClient implements AuthorityGateway, AutoCloseable {
             }
         }
         return r;
+    }
+
+    @Override
+    public Reply beginPasswordReset(String identifier) {
+        return call("auth.beginPasswordReset", "identifier", identifier == null ? "" : identifier.strip());
+    }
+
+    @Override
+    public Reply completePasswordReset(String challenge, String code, char[] next) {
+        try {
+            return call("auth.completePasswordReset", "challenge", challenge, "code", code, "next", new String(next));
+        } finally {
+            java.util.Arrays.fill(next, '\0');
+        }
     }
 
     @Override

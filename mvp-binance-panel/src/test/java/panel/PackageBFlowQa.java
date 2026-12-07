@@ -217,6 +217,7 @@ public final class PackageBFlowQa {
                 var logo = shell().rail().logoButton();
                 check(logo != null && logo.isFocusTraversable(), "logo is a focusable button");
                 var avatar = shell().topBar().avatar();
+                lines.add("INFO motion=" + ctx.motion.preference.get() + " popOverhang=" + avatar.getProperties().get("byx.popOverhang"));
                 check(avatar.getText().isEmpty() && avatar.getGraphic() != null, "header avatar is the mascot artwork, no initials");
                 next(800); // let the dialog's entrance animation finish before capturing it
             });
@@ -313,6 +314,56 @@ public final class PackageBFlowQa {
             plan.add(() -> {
                 var ops = (OperationRegistry) shell().topBar().operations();
                 check(ops.pending() == 0, "Refresh finished: no operation left pending");
+                // ---- assistant: Help in the account menu opens the one chat panel; the mascot travels in and back
+                shell().topBar().avatar().fire();
+                button("Help").fire();
+                next(1100);
+            });
+            plan.add(() -> {
+                var a = shell().assistant();
+                check(a.state() == panel.shell.assistant.AssistantController.State.OPEN, "Help opens the assistant panel: " + a.state());
+                check(shell().overlay().openPopovers() == 0, "the account menu closed first");
+                check(hasText("BYX Assistant") && hasText("In preparation".toUpperCase()) || hasText("IN PREPARATION"), "assistant says it is in preparation");
+                check(shell().topBar().mascot().art().getOpacity() == 0, "header mascot moved into the chat");
+                shot("assistant-1440x900", 1440, 900);
+                shot("assistant-1100x700", 1100, 700);
+                Event.fireEvent(stage.getScene().getFocusOwner() != null ? stage.getScene().getFocusOwner() : root(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
+                next(900);
+            });
+            plan.add(() -> {
+                check(shell().assistant().state() == panel.shell.assistant.AssistantController.State.CLOSED, "Esc closes the assistant");
+                check(shell().topBar().mascot().art().getOpacity() == 1, "the mascot is back in the header");
+                invoke("show", String.class, "t-bot");
+                next(1100);
+            });
+            plan.add(() -> {
+                check("t-bot".equals(router.route()), "Bot page opens");
+                check(hasText("Adaptive Trader") && hasText("No strategy approved for trading."), "presence panel shows real, honest state");
+                shot("bot-1440x900", 1440, 900);
+                shot("bot-1100x700", 1100, 700);
+                Node stageNode = root().lookup(".byx-bot-stage");
+                Node mascotView = ((javafx.scene.layout.Pane) stageNode).getChildren().get(0);
+                Event.fireEvent(mascotView, new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED, 5, 5, 5, 5, javafx.scene.input.MouseButton.PRIMARY, 1,
+                        false, false, false, false, true, false, false, false, false, false, null));
+                next(1100);
+            });
+            plan.add(() -> {
+                check(shell().assistant().state() == panel.shell.assistant.AssistantController.State.OPEN, "the Bot mascot opens the SAME single assistant");
+                long panels = root().lookupAll(".byx-assistant").size();
+                check(panels == 1, "exactly one assistant panel: " + panels);
+                shot("assistant-from-bot-1440x900", 1440, 900);
+                shell().assistant().close();
+                next(900);
+            });
+            plan.add(() -> {
+                check(shell().assistant().state() == panel.shell.assistant.AssistantController.State.CLOSED, "closed again");
+                Node stageNode = root().lookup(".byx-bot-stage");
+                Node mascotView = ((javafx.scene.layout.Pane) stageNode).getChildren().get(0);
+                check(((javafx.scene.layout.Pane) mascotView).getChildren().get(0).getOpacity() == 1, "Bot mascot visible again after the chat closes");
+                invoke("show", String.class, "t-home");
+                next(600);
+            });
+            plan.add(() -> {
                 // ---- sign out ADMIN: avatar disposed, nothing left behind
                 oldMascot = shell().topBar().mascot();
                 check(oldMascot.sceneFilterCount() == 3, "avatar has exactly its 3 scene filters while signed in");

@@ -27,13 +27,33 @@ public final class TraderScreens {
     }
 
     public static class Bot extends TraderPage {
+        private final BotPresence presence;
+
         public Bot(AppContext c) {
             super(c);
+            presence = new BotPresence(c);
+        }
+
+        @Override
+        public void onShow() {
+            presence.start();
+        }
+
+        @Override
+        public void onHide() {
+            presence.stop();
+        }
+
+        @Override
+        public void dispose() {
+            presence.dispose();
         }
 
         @Override
         protected void build(TraderSnapshot t, VBox page) {
             page.getChildren().add(Ui.pageHeader("Bot", "Automated trading engine", Ui.badge(t.botState, "warn"), mockNote(t)));
+            page.getChildren().add(presence.node()); // the same mascot instance across rebuilds (never recreated per snapshot)
+            presence.update();
             FlowPane f = new FlowPane(14, 14);
             f.getChildren().addAll(
                     sized(Ui.card("State", botHead(t), Ui.kv("Mode", t.mode), Ui.kvNode("Trading", Ui.badge(t.trading, "bad")), Ui.kv("Account", t.account)), 340),

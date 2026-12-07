@@ -41,6 +41,7 @@ public final class ShellRoutes {
         add("t-bot", ShellContext.TRADING, "Bot", "Bot", "bot", 2);
         add("t-portfolio", ShellContext.TRADING, "Portfolio", "Wallet", "wallet", 3);
         add("t-orders", ShellContext.TRADING, "Orders", "Orders", "orders", 4);
+        add("t-dex", ShellContext.TRADING, "DEX wallet", "DEX", "markets", 5); // carteira do bot na DEX, fase 4a: rede de teste
         add("t-strategies", ShellContext.TRADING, "Strategies", null, null, -1);
         add("t-signals", ShellContext.TRADING, "Signals", null, null, -1);
         add("t-positions", ShellContext.TRADING, "Positions", null, null, -1);
@@ -68,6 +69,8 @@ public final class ShellRoutes {
         add("t-wallet", ShellContext.BYX, "Wallet", "Wallet", "wallet", 2);
         add("t-benefits", ShellContext.BYX, "Benefits", "Benefits", "benefits", 3);
         add("t-treasury", ShellContext.BYX, "Treasury", "Treasury", "treasury", 4);
+        add("t-ledger", ShellContext.BYX, "Ledger", "Ledger", "orders", 5); // livro-razão, fase 1: carteiras só leitura
+        add("t-safe", ShellContext.BYX, "Safe", "Safe", "security", 6); // Safe 2 de 3, fase 2d-1: rede de teste
         add("t-mascot-gallery", ShellContext.BYX, "Mascot gallery", null, null, -1); // DEV (LOCAL_QA): só pela command palette
         add("t-tx-lab", ShellContext.BYX, "Transaction Lab", null, null, -1); // DEV (LOCAL_QA, SINTÉTICO): só pela command palette; nunca no rail
         add("t-wallet-verify", ShellContext.BYX, "Verify wallet ownership", null, null, -1);

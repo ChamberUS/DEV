@@ -4,10 +4,10 @@ import java.time.Duration;
 
 /** TODOS os prazos e limites de autenticação, num só lugar (e testados). Nada de sessão eterna. */
 public final class AuthLimits {
-    /** Tempo máximo de uma sessão, desde o login. */
-    public static final Duration ABSOLUTE_TIMEOUT = Duration.ofHours(8);
-    /** Inatividade máxima entre duas requisições autorizadas. */
-    public static final Duration IDLE_TIMEOUT = Duration.ofMinutes(15);
+    /** Tempo máximo de uma sessão, desde o login (decisão do proprietário 2026-12-05: 3 dias; antes 8 h). */
+    public static final Duration ABSOLUTE_TIMEOUT = Duration.ofDays(3);
+    /** Inatividade máxima entre duas requisições autorizadas (decisão do proprietário 2026-12-05: 3 dias; antes 15 min). */
+    public static final Duration IDLE_TIMEOUT = Duration.ofDays(3);
     /** Duração da elevação administrativa (propriedade TEMPORÁRIA da sessão, nunca do papel). */
     public static final Duration ADMIN_ELEVATION_TIMEOUT = Duration.ofMinutes(5);
     /** Janela em que um segundo fator concluído conta como "recente" (para elevação e operações que o exigem). */

@@ -107,6 +107,12 @@ final class OtpChallenges {
         return Outcome.OK;
     }
 
+    /** Conta do desafio vivo desta chave (redefinição de senha: a chave é o peer, não uma sessão); vazio se não há desafio. */
+    synchronized java.util.Optional<String> accountOf(String sessionId) {
+        Challenge c = bySession.get(sessionId);
+        return c == null || c.used ? java.util.Optional.empty() : java.util.Optional.of(c.accountId);
+    }
+
     synchronized void cancelSession(String sessionId) {
         bySession.remove(sessionId);
     }

@@ -26,6 +26,13 @@ public enum SecretId {
     AUTHORITY_ROLLBACK_ANCHOR("authority-rollback-anchor", Scope.PRODUCTION),
     RESEND_API_KEY("resend-api-key", Scope.PRODUCTION),
     TWILIO_API_SECRET("twilio-api-secret", Scope.PRODUCTION),
+    /** Conta REAL do bot (Binance Spot): chave e segredo HMAC colados pelo usuário no app. Só o pacote trade os lê. */
+    BINANCE_TRADE_KEY("binance-trade-key", Scope.PRODUCTION),
+    BINANCE_TRADE_SECRET("binance-trade-secret", Scope.PRODUCTION),
+    /** Carteira do bot na DEX, fase 4a: chave secp256k1 da REDE DE TESTE (Arbitrum Sepolia). Gerada no serviço; só o pacote dextrade a lê. */
+    DEX_TESTNET_BOT_KEY("dex-testnet-bot-key", Scope.PRODUCTION),
+    /** Carteira do bot na DEX, fase 4b: chave secp256k1 da REDE REAL (Arbitrum One), separada da de teste. Gerada no serviço; só o pacote dextrade a lê. */
+    DEX_MAINNET_BOT_KEY("dex-mainnet-bot-key", Scope.PRODUCTION),
     // ---- ainda sem uso ------------------------------------------------------------------------------------------------------------------------
     TRUSTED_DEVICE_MASTER_KEY("trusted-device-master-key", Scope.UNUSABLE),
     BINANCE_READONLY_CREDENTIAL("binance-readonly-credential", Scope.UNUSABLE);

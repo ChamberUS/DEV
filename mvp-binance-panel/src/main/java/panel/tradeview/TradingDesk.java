@@ -60,6 +60,7 @@ public final class TradingDesk extends GridPane implements View {
     private boolean modeApplied;
     private boolean shown;
     private TraderSnapshot last;
+    private panel.model.BotLive bot;
     private int lastFingerprint;
     private DeskModel.Feed lastFeed;
     private boolean dirty = true;
@@ -95,6 +96,7 @@ public final class TradingDesk extends GridPane implements View {
         compactContent.setId("desk-context");
         compactColumn = column(compactContent, true);
         contextTabs.setOnSelect(this::showContextPage);
+        header.timeframe().setOnSelect(i -> chart.setInterval(new int[] {1, 5, 15, 60, 240}[i]));
         showContextPage(0);
 
         standardColumn = column(new VBox(14), false);
@@ -235,6 +237,35 @@ public final class TradingDesk extends GridPane implements View {
         Fx.shown(pageRisk, i == 2);
     }
 
+    /** O que acontece ao clicar no mascote do bot no gráfico (abre a área de Bots). */
+    public void setOnOpenBot(Runnable r) {
+        chart.setOnOpenBot(r);
+    }
+
+    /** Bot vivo (status do serviço local): cartão, atividade e gráfico. null: volta ao que o snapshot traz. */
+    public void applyBot(panel.model.BotLive b) {
+        botStrip.applyBot(b);
+        botRows.applyBot(b);
+        botFull.applyBot(b);
+        activity.applyBot(b);
+        chart.applyBot(b);
+        blotter.applyBot(b);
+        bot = b;
+        if (b == null) {
+            dirty = true;
+        }
+        if (last != null) {
+            Instant now = clock.instant();
+            DeskModel.Feed feed = DeskModel.feed(last, now);
+            metrics.apply(DeskModel.withBot(DeskModel.metrics(last, feed, now), bot));
+            if (b == null) {
+                update(last);
+            } else {
+                applyRisk(last, feed, now);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ View
 
     @Override
@@ -268,7 +299,7 @@ public final class TradingDesk extends GridPane implements View {
         boolean changed = dirty || fp != lastFingerprint || feed != lastFeed;
         // o que depende do relógio é sempre reavaliado, mas só escreve se o texto mudou
         header.apply(t, feed);
-        metrics.apply(DeskModel.metrics(t, feed, now));
+        metrics.apply(DeskModel.withBot(DeskModel.metrics(t, feed, now), bot));
         if (changed) {
             applied++;
             chart.apply(t, feed);
@@ -291,7 +322,7 @@ public final class TradingDesk extends GridPane implements View {
     }
 
     private void applyRisk(TraderSnapshot t, DeskModel.Feed feed, Instant now) {
-        var cells = DeskModel.metrics(t, feed, now);
+        var cells = DeskModel.withBot(DeskModel.metrics(t, feed, now), bot);
         risk.row(0).set(cells.get(2).value(), true, cells.get(2).state() == DeskModel.CellState.NA ? "dim" : null);
         risk.row(1).set(cells.get(3).value(), true, cells.get(3).state() == DeskModel.CellState.NA ? "dim" : null);
         risk.row(2).set("Unavailable", false, "dim"); // não existe fonte de limites de risco

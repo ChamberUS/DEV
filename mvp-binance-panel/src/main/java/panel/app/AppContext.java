@@ -68,6 +68,8 @@ public class AppContext {
     public final String developmentLabel = injected == null ? null : injected.developmentLabel();
     public final panel.localservice.AuthorityGateway authority = injected != null && injected.gateway() != null ? injected.gateway()
             : StartupTrace.time("AuthorityClient", () -> new panel.localservice.AuthorityClient(new panel.localservice.LocalServiceClient(panel.localservice.LocalServiceClient.defaultHome())));
+    /** Acompanhamento único dos bots (Desk e área de Bots leem daqui). */
+    public final panel.ui.trader.BotHub bots = new panel.ui.trader.BotHub(authority);
     public final AuthService auth = new AuthService(authority, sessions, clock);
     public final panel.auth.TrustedDeviceService trustedDevices = new panel.auth.TrustedDeviceService(auth, clock);
     public final AdminAccessService adminAccess = new AdminAccessService(sessions, authority, auth, trustedDevices, clock);
@@ -121,6 +123,8 @@ public class AppContext {
     public final ToastHost toasts = StartupTrace.time("toasts", () -> new ToastHost(motion, icons));
     public Runnable refreshDensity = () -> { };
     public Consumer<String> navigate = id -> { };
+    /** Opens the single assistant from a mascot (header or Bot page); set by the app for the current session. */
+    public Consumer<panel.shell.avatar.MascotAvatar> openAssistant = origin -> { };
 
     public AppContext() { this(null); }
 
@@ -188,10 +192,12 @@ public class AppContext {
 
     public void closePresentation() {
         presentationClosed = true;
+        bots.close();
         systemMotionGeneration.incrementAndGet();
         onMarketData = () -> { };
         onLocalService = status -> { };
         navigate = id -> { };
+        openAssistant = origin -> { };
     }
 
     public void applyMotionSettings() {

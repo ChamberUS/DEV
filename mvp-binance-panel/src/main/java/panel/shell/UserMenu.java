@@ -111,7 +111,9 @@ public final class UserMenu {
         }
         panel = build();
         Bounds b = avatar.localToScene(avatar.getLayoutBounds());
-        var p = overlay.sceneToLocal(b.getMaxX(), b.getMaxY() + 8);
+        // the mascot grows out of its circle on click: the list starts below it instead of under it
+        double pop = avatar.getProperties().get("byx.popOverhang") instanceof Double d ? d : 0;
+        var p = overlay.sceneToLocal(b.getMaxX(), b.getMaxY() + 8 + pop);
         double width = 300;
         panel.getProperties().put("byx.popover.owner", avatar);
         VBox opened = panel;

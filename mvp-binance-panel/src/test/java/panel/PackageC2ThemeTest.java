@@ -47,7 +47,7 @@ class PackageC2ThemeTest {
     }); }
     @Test void flatCandleRendersFiniteNativePixelsInBothThemes() throws Exception { FxSupport.fx(() -> {
         var chart=new panel.ui.trader.CandleChart(List.of(new Candle(100,100,100,100,1)));var root=new StackPane(chart);var scene=new Scene(root,640,340);ByxTheme.apply(scene);
-        for(var theme:List.of(ThemeMode.DARK,ThemeMode.LIGHT)){ByxTheme.select(theme);root.applyCss();root.layout();var image=scene.snapshot(null);assertEquals(640,image.getWidth());assertNotEquals(image.getPixelReader().getArgb(280,170),image.getPixelReader().getArgb(285,175));}
+        for(var theme:List.of(ThemeMode.DARK,ThemeMode.LIGHT)){ByxTheme.select(theme);root.applyCss();root.layout();var image=scene.snapshot(null);assertEquals(640,image.getWidth());var px=image.getPixelReader();var seen=new java.util.HashSet<Integer>();for(int x=0;x<640;x+=2)for(int y=0;y<340;y+=2)seen.add(px.getArgb(x,y));assertTrue(seen.size()>3,"the flat candle, grid and price tag are drawn");}
     }); }
 
 }

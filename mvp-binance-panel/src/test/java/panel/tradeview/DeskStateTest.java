@@ -32,15 +32,14 @@ class DeskStateTest {
             assertEquals(DeskModel.WAITING_TEXT, h.statusLabel().getText());
             assertEquals(StatusState.UNAVAILABLE, h.dot().state());
             assertTrue(h.dot().expected(), "no feed is the expected state: neutral dot, not red");
-            assertEquals("LIVE OFF", ((javafx.scene.control.Labeled) d.desk.lookup("#desk-live-badge")).getText());
+            assertEquals("Real trading off", ((javafx.scene.control.Labeled) d.desk.lookup("#desk-live-badge")).getText());
             var m = d.desk.metrics().cells();
             for (int i = 0; i < 4; i++) {
                 assertEquals("N/A", m.get(i).value().getText(), "metric " + i);
             }
             assertEquals("No account", m.get(0).reason().getText());
             assertEquals("No positions", m.get(2).reason().getText());
-            assertEquals("—", m.get(4).value().getText());
-            assertEquals("No feed", m.get(4).reason().getText());
+            assertEquals(4, m.size(), "no Data age box: the feed badge carries it");
             assertNull(d.desk.chart().chart(), "no CandleChart is created without candles");
             assertEquals(DeskModel.WAITING_TEXT, d.desk.chart().placeholder().heading().getText());
             assertTrue(d.desk.chart().placeholder().isVisible());
@@ -105,8 +104,8 @@ class DeskStateTest {
             assertNotEquals(t.tradeRows.getFirst()[4], d.desk.trades().rows().getFirst().cell(0).getText(), "...never from account fills");
             // sem conta continua N/A
             assertEquals("N/A", d.desk.metrics().cells().get(0).value().getText());
-            assertEquals("<1 s", d.desk.metrics().cells().get(4).value().getText());
-            assertTrue(d.desk.metrics().cells().get(4).value().getStyleClass().contains("ready"));
+            assertEquals("<1 s", d.desk.freshness().row(3).valueLabel().getText());
+            assertEquals("Real trading off", ((javafx.scene.control.Labeled) d.desk.lookup("#desk-live-badge")).getText(), "one badge: feed + real trading");
             d.close();
         });
     }
@@ -145,15 +144,13 @@ class DeskStateTest {
             assertTrue(h.priceLabel().getStyleClass().contains("stale"), "the number stays, dimmed");
             assertEquals(Fmt.price(t.price), h.priceLabel().getText());
             String update = ((javafx.scene.control.Label) d.desk.lookup(".byx-desk-update")).getText();
-            assertEquals("LAST UPDATE " + Fmt.time(t.feedUpdatedAt), update);
+            assertEquals("Last update " + Fmt.time(t.feedUpdatedAt), update, "stale: the data age shows in the feed badge");
             assertTrue(d.desk.chart().overlay().isVisible());
             assertTrue(d.desk.chart().overlay().getText().startsWith("STALE · LAST UPDATE"));
             assertEquals(0.6, d.desk.chart().chart().getOpacity(), 1e-9);
             var data = d.desk.metrics().cells();
             assertTrue(data.get(0).value().getStyleClass().contains("stale"));
             assertEquals("10,212.40", data.get(0).value().getText());
-            assertTrue(data.get(4).value().getStyleClass().contains("stale"));
-            assertTrue(data.get(4).reason().getText().startsWith("Last update"));
             assertTrue(d.desk.book().getChildren().get(2).lookup(".stale") != null, "book dimmed and marked");
             assertEquals("Stale", d.desk.freshness().row(0).valueLabel().getText());
             d.close();
@@ -235,7 +232,7 @@ class DeskStateTest {
             DeskHarness d = DeskHarness.open(1440, 900, DeskFixtures.liveWithAccount(1));
             assertEquals(7, d.desk.blotter().visiblePositionColumns());
             assertEquals(7, d.desk.blotter().table(Tab.ORDERS).getColumns().size());
-            assertEquals(6, d.desk.blotter().table(Tab.TRADES).getColumns().size());
+            assertEquals(7, d.desk.blotter().table(Tab.TRADES).getColumns().size());
             assertEquals(5, d.desk.blotter().table(Tab.SIGNALS).getColumns().size());
             assertEquals(3, d.desk.blotter().table(Tab.ACTIVITY).getColumns().size());
             d.resize(1600, 1000);

@@ -442,8 +442,8 @@ Só os pares novos, a partir dos tokens (AA ≥ 4,5): secundário/terciário em 
 
 ### Fronteira legada (13.10)
 `legacyViewInventoryIsExactlyTheDocumentedOne` fixa o inventário. Views que ainda dependem de `panel.css`/`byx.css` (todas **LEGACY / NO V2 REFERENCE**: o handoff não tem tela para elas):
-- **Trading:** Bot (`t-bot`), Strategies, Signals, Portfolio (rail "Wallet"), Positions, Orders (rail), Performance, Bot Activity.
-- **BYX:** Verify wallet ownership (`t-wallet-verify`, aberta por "Manage verification").
+- **Trading:** Bot (`t-bot`), DEX wallet (`t-dex`, carteira do robô na Arbitrum, fases 4a/4b-1, 2026-12-06), Strategies, Signals, Portfolio (rail "Wallet"), Positions, Orders (rail), Performance, Bot Activity.
+- **BYX:** Verify wallet ownership (`t-wallet-verify`, aberta por "Manage verification"); Ledger (`t-ledger`, livro-razão fase 1, carteiras só leitura, 2026-12-05). Safe (`t-safe`, custódia biométrica 2-of-3, fase 2d-1, 2026-12-06).
 - **Research (admin):** Sessions, Dataset, Labels (rail), Features (rail), Hypotheses (rail), Validation (LockedView), Simulator, Paper/Shadow (LockedView), Live (LockedView), Jobs, Logs, Users, Research Settings.
 Também legados, sem tela própria: o diálogo Credits, `ToastHost` (toasts da entrada antiga) e `panel.ui.CommandPalette.commands` (só a lista de gates da busca).
 

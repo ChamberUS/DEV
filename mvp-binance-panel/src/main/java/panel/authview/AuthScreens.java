@@ -52,6 +52,16 @@ public final class AuthScreens {
         default RegistrationAvailability registrationAvailability() {
             return RegistrationAvailability.UNAVAILABLE;
         }
+
+        /** Redefinição por e-mail (serviço local + Resend). Padrão: indisponível. */
+        default panel.localservice.AuthorityGateway.Reply beginPasswordReset(String identifier) {
+            return new panel.localservice.AuthorityGateway.Reply(false, "FEATURE_DISABLED", null);
+        }
+
+        default panel.localservice.AuthorityGateway.Reply completePasswordReset(String challenge, String code, char[] next) {
+            java.util.Arrays.fill(next, '\0');
+            return new panel.localservice.AuthorityGateway.Reply(false, "FEATURE_DISABLED", null);
+        }
     }
 
     private static final PseudoClass ERROR = PseudoClass.getPseudoClass("error");
@@ -349,18 +359,145 @@ public final class AuthScreens {
         start.requestFocus();
     }
 
-    // ---------------------------------------------------------------- forgot (sem backend)
+    // ---------------------------------------------------------------- forgot (redefinição por e-mail, real)
+
+    private String resetChallenge;
+    private String resetIdentifier = "";
+
+    private static String resetMessage(panel.localservice.AuthorityGateway.Reply r) {
+        if (r.serviceUnavailable()) {
+            return "BYX-MVP could not reach its local service. Nothing was changed. Try again.";
+        }
+        return switch (r.code()) {
+            case "SECOND_FACTOR_NOT_CONFIGURED", "FEATURE_DISABLED" -> "Email recovery is not configured on this terminal. Nothing was sent.";
+            case "RATE_LIMITED", "COOLDOWN", "TOO_MANY_SENDS" -> "Too many requests. Wait a moment and try again.";
+            case "DENIED" -> "The email could not be sent. Check the email provider and try again.";
+            case "CHALLENGE_INVALID" -> "That code is not valid. Check the email and try again.";
+            case "CHALLENGE_EXPIRED" -> "That code expired. Request a new code.";
+            case "TOO_MANY_ATTEMPTS" -> "Too many attempts. Request a new code.";
+            case "WEAK_PASSWORD" -> "Choose a stronger password. " + POLICY_HINT;
+            case "FROZEN" -> "Password changes are paused on this terminal. Nothing was changed.";
+            default -> "Could not reset the password. Nothing was changed. Try again.";
+        };
+    }
 
     private void renderForgot() {
+        if (resetChallenge != null) {
+            renderForgotCode(null);
+            return;
+        }
+        renderForgotRequest(null);
+    }
+
+    private void renderForgotRequest(String error) {
+        ByxField who = ByxField.text("Email or username");
+        who.input().setPromptText("you@example.com");
+        String typed = identifier.input().getText();
+        who.input().setText(resetIdentifier.isBlank() && typed != null ? typed.strip() : resetIdentifier);
+        ByxButton sendCode = new ByxButton("Send reset code", ByxButton.Variant.PRIMARY, motion).wide();
+        sendCode.setDefaultButton(true);
         ByxButton back = new ByxButton("Back to sign in", ByxButton.Variant.SECONDARY, motion).wide();
         back.setOnAction(e -> request.accept(LOGIN));
-        layout.show("Reset password", List.of(
-                heading("Reset your password", "Password recovery for this terminal."),
-                new ByxBanner(ByxBanner.Kind.INFO, "Not available in this build",
-                        "Password recovery by email needs a backend service this build does not have. Nothing was sent. "
-                                + "An administrator can set a temporary password for you; you will choose a new one at your next sign-in."),
-                back));
-        back.requestFocus();
+        sendCode.setOnAction(e -> {
+            String id = who.input().getText() == null ? "" : who.input().getText().strip();
+            if (id.isEmpty()) {
+                who.setError("Enter your email or username.");
+                return;
+            }
+            resetIdentifier = id;
+            long ticket = screenGeneration;
+            sendCode.setLoading(true);
+            back.setDisable(true);
+            worker.execute(() -> {
+                var r = services.beginPasswordReset(id);
+                Platform.runLater(() -> {
+                    if (disposed || ticket != screenGeneration) return;
+                    if (r.ok()) {
+                        resetChallenge = r.result().path("challenge").asText(null);
+                        renderForgotCode(null);
+                    } else {
+                        renderForgotRequest(resetMessage(r));
+                    }
+                });
+            });
+        });
+        List<Node> nodes = new ArrayList<>();
+        nodes.add(heading("Reset your password", "We will email your username and a 6-digit reset code to the address on your account."));
+        if (error != null) nodes.add(new ByxBanner(ByxBanner.Kind.ERROR, "Reset failed", error));
+        nodes.add(who);
+        nodes.add(sendCode);
+        nodes.add(back);
+        layout.show("Reset password", nodes);
+        who.input().requestFocus();
+    }
+
+    private void renderForgotCode(String error) {
+        panel.design.ByxOtpInput code = new panel.design.ByxOtpInput(6, motion);
+        ByxField next = ByxField.password("New password");
+        ByxField confirm = ByxField.password("Confirm new password");
+        ByxButton reset = new ByxButton("Reset password", ByxButton.Variant.PRIMARY, motion).wide();
+        reset.setDefaultButton(true);
+        Button resend = link("Send a new code", () -> {
+            resetChallenge = null;
+            renderForgotRequest(null);
+        });
+        ByxButton back = new ByxButton("Back to sign in", ByxButton.Variant.SECONDARY, motion).wide();
+        back.setOnAction(e -> {
+            resetChallenge = null;
+            request.accept(LOGIN);
+        });
+        code.setOnComplete(() -> next.input().requestFocus());
+        reset.setOnAction(e -> {
+            confirm.setError(null);
+            next.setError(null);
+            String digits = new String(code.value());
+            if (!digits.matches("[0-9]{6}")) {
+                code.setInvalid(true);
+                return;
+            }
+            if (!next.input().getText().equals(confirm.input().getText())) {
+                confirm.setError("Passwords do not match.");
+                return;
+            }
+            char[] pw = next.input().getText().toCharArray();
+            next.input().clear();
+            confirm.input().clear();
+            String challenge = resetChallenge;
+            long ticket = screenGeneration;
+            reset.setLoading(true);
+            back.setDisable(true);
+            worker.execute(() -> {
+                var r = services.completePasswordReset(challenge, digits, pw);
+                java.util.Arrays.fill(pw, '\0');
+                Platform.runLater(() -> {
+                    if (disposed || ticket != screenGeneration) return;
+                    if (r.ok()) {
+                        resetChallenge = null;
+                        identifier.input().setText(resetIdentifier);
+                        resetIdentifier = "";
+                        onSetupDone.accept("Password reset. Sign in with your new password.");
+                    } else {
+                        if (r.code().equals("CHALLENGE_EXPIRED") || r.code().equals("TOO_MANY_ATTEMPTS")) {
+                            resetChallenge = null;
+                            renderForgotRequest(resetMessage(r));
+                        } else {
+                            renderForgotCode(resetMessage(r));
+                        }
+                    }
+                });
+            });
+        });
+        List<Node> nodes = new ArrayList<>();
+        nodes.add(heading("Check your email", "If an account matches, we sent your username and a 6-digit code. It expires in 5 minutes."));
+        if (error != null) nodes.add(new ByxBanner(ByxBanner.Kind.ERROR, "Reset failed", error));
+        nodes.add(code);
+        nodes.add(new VBox(12, next, confirm));
+        nodes.add(note(POLICY_HINT));
+        nodes.add(reset);
+        nodes.add(resend);
+        nodes.add(back);
+        layout.show("Reset password", nodes);
+        code.focusFirstEmpty();
     }
 
     // ---------------------------------------------------------------- primeiro administrador (real)

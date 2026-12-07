@@ -58,20 +58,6 @@ class AvatarMotionTest {
     }
 
     @Test
-    void menuOpenLooksAtTheMenuRegardlessOfThePointer() {
-        AvatarMotion e = engine(Mode.FULL);
-        e.setPointer(-1, -1);
-        e.setMenuOpen(true);
-        Pose p = run(e, 16, 2_000, Presentation.NONE);
-        assertEquals(tk.menuTargetX(), p.eyeX(), 0.05);
-        assertEquals(tk.menuTargetY(), p.eyeY(), 0.05);
-        e.setMenuOpen(false);
-        e.clearPointer();
-        p = run(e, 2_016, 4_500, Presentation.NONE);
-        assertTrue(Math.abs(p.eyeY()) < 1.5, "returns to neutral/idle drift after closing");
-    }
-
-    @Test
     void loadingTracksAtSixtyPercentAmplitudeAndErrorGoesNeutral() {
         AvatarMotion e = engine(Mode.FULL);
         e.setPointer(1, 1);
@@ -109,31 +95,184 @@ class AvatarMotionTest {
     }
 
     @Test
-    void clickReactionLastsExactlyTheDesignedFourHundredNinetyMilliseconds() {
+    void clickPopsTheMascotOutOfItsCircleWithABounceThenHoldsStillWhileTheMenuIsOpen() {
         AvatarMotion e = engine(Mode.FULL);
         e.clearPointer();
         long t0 = 10_000;
         e.tick(t0 - 16, Presentation.NONE);
         e.react(t0);
-        assertTrue(e.tick(t0 + 50, Presentation.NONE).reacting());
-        Pose hold = e.tick(t0 + 200, Presentation.NONE);
-        assertTrue(hold.reacting());
-        assertTrue(hold.bang() > 0.9, "surprise shows its mark while holding");
-        assertTrue(hold.bodyScaleY() < 0.95 && hold.eyeScaleY() > 1.1, "body presses, eyes widen");
-        assertTrue(e.tick(t0 + 489, Presentation.NONE).reacting());
-        assertFalse(e.tick(t0 + 491, Presentation.NONE).reacting());
-        assertEquals(490, tk.reactTotalMs());
+        e.setMenuOpen(true); // the existing menu opens in the same event
+        double max = 1;
+        double shakeEarly = 0;
+        for (long t = t0; t <= t0 + 400; t += 8) {
+            Pose p = e.tick(t, Presentation.NONE);
+            max = Math.max(max, p.popScale());
+            if (t < t0 + 120) {
+                shakeEarly = Math.max(shakeEarly, Math.abs(p.shakeX()));
+            }
+        }
+        double rest = 1 + AvatarMotion.POP_GROWTH;
+        assertTrue(max > rest + 0.03, "springs past its resting size (bounce): " + max);
+        assertTrue(shakeEarly > 1.5, "trembles right after the click: " + shakeEarly);
+        Pose still = null;
+        for (long t = t0 + 408; t <= t0 + 2_500; t += 8) {
+            still = e.tick(t, Presentation.NONE);
+        }
+        assertEquals(rest, still.popScale(), 0.02, "stays expanded while the menu is open");
+        assertEquals(0, still.shakeX(), 1e-9, "and is perfectly still: the tremor is over");
+        assertEquals(0, still.shakeRot(), 1e-9);
+        e.setMenuOpen(false);
+        for (long t = t0 + 2_508; t <= t0 + 4_000; t += 8) {
+            still = e.tick(t, Presentation.NONE);
+        }
+        assertEquals(1, still.popScale(), 0.01, "shrinks back when the menu closes");
     }
 
     @Test
-    void reactionDuringAnOperationIsABodyPressOnly() {
+    void theAlertIsNeverStartedWithoutAnExplicitActivation() {
         AvatarMotion e = engine(Mode.FULL);
-        e.react(5_000);
-        Pose p = e.tick(5_200, Presentation.LOADING);
-        assertTrue(p.reacting());
-        assertEquals(0, p.bang(), 1e-9, "no '!' while loading");
-        assertTrue(p.eyeScaleY() <= 1.07, "no wide eyes while loading (hover/blink only)");
-        assertTrue(p.bodyScaleY() < 0.95);
+        e.setPointer(1, 1);
+        e.setHover(true);
+        e.setMenuOpen(true); // opened from the keyboard / by another entry point: not a click on the mascot
+        for (long t = 0; t <= 20_000; t += 8) {
+            Pose p = e.tick(t, Presentation.NONE);
+            assertEquals(0, p.alertCount(), "nothing at start-up, on hover, pointer or menu: t=" + t);
+        }
+    }
+
+    @Test
+    void aClickShowsOneThenTwoThenThreeMarksHoldsAndIsGoneAtTwoSeconds() {
+        AvatarMotion e = engine(Mode.FULL);
+        long t0 = 20_000;
+        e.tick(t0 - 16, Presentation.NONE);
+        e.react(t0);
+        int max = 0;
+        long lastVisible = -1;
+        for (long t = t0; t <= t0 + 2_600; t += 4) {
+            Pose p = e.tick(t, Presentation.NONE);
+            long rel = t - t0;
+            max = Math.max(max, p.alertCount());
+            assertTrue(p.alertCount() <= 3, "never more than three: " + p.alertCount());
+            if (p.alertCount() > 0 && p.alertAlpha() > 0.01) {
+                lastVisible = rel;
+            }
+            if (rel < 200) {
+                assertEquals(1, p.alertCount(), "0-200 ms: ! at " + rel);
+            } else if (rel < 400) {
+                assertEquals(2, p.alertCount(), "200-400 ms: !! at " + rel);
+            } else if (rel < 2_000) {
+                assertEquals(3, p.alertCount(), "400 ms-2 s: !!! at " + rel);
+            } else {
+                assertEquals(0, p.alertCount(), "removed after 2 s at " + rel);
+            }
+            if (rel >= 600 && rel <= 1_500) {
+                assertEquals(1.0, p.alertAlpha(), 1e-9, "held fully visible at " + rel);
+            }
+            if (rel >= 1_700 && rel < 2_000) {
+                assertTrue(p.alertAlpha() < 1 && p.alertAlpha() > 0, "fading at " + rel);
+            }
+        }
+        assertEquals(3, max);
+        assertTrue(lastVisible <= 2_000, "gone by 2 s: " + lastVisible);
+        assertFalse(e.animating() && e.tick(t0 + 3_000, Presentation.NONE).alertCount() > 0);
+    }
+
+    @Test
+    void repeatedClicksRestartTheSingleSequenceAndNeverExceedThree() {
+        AvatarMotion e = engine(Mode.FULL);
+        long t = 5_000;
+        e.tick(t - 16, Presentation.NONE);
+        for (int i = 0; i < 400; i++) { // a click every 15 ms for six seconds: the alert is perpetually restarting, never stacking
+            e.react(t);
+            Pose p = e.tick(t, Presentation.NONE);
+            assertEquals(1, p.alertCount(), "each click restarts from one mark");
+            t += 15;
+        }
+        long start = t;
+        int max = 0;
+        for (; t < start + 3_000; t += 8) { // and after the last click it still ends on schedule
+            Pose p = e.tick(t, Presentation.NONE);
+            max = Math.max(max, p.alertCount());
+            if (t - start >= 2_100) {
+                assertEquals(0, p.alertCount());
+            }
+        }
+        assertEquals(3, max);
+    }
+
+    @Test
+    void eyesKeepFollowingThePointerWhileTheMenuIsOpenAndAfterClicks() {
+        AvatarMotion e = engine(Mode.FULL);
+        e.setPointer(1, 0);
+        e.setMenuOpen(true);
+        e.react(1_000);
+        Pose p = run(e, 16, 3_000, Presentation.NONE);
+        assertEquals(tk.clampX(), p.eyeX(), 0.1, "still tracking with the menu open");
+        e.setPointer(-1, 0);
+        p = run(e, 3_016, 5_000, Presentation.NONE);
+        assertEquals(-tk.clampX(), p.eyeX(), 0.1);
+        e.setMenuOpen(false);
+        e.clearPointer();
+        p = run(e, 5_016, 9_000, Presentation.NONE);
+        assertTrue(Math.abs(p.eyeX()) < 1.6, "returns to neutral when the cursor leaves");
+    }
+
+    @Test
+    void botAndAssistantVariantsNeverPopOrShowTheAlertAndBotBlinksRarely() {
+        for (AvatarMotion.Variant v : new AvatarMotion.Variant[] {AvatarMotion.Variant.BOT, AvatarMotion.Variant.ASSISTANT}) {
+            AvatarMotion e = new AvatarMotion(tk, v);
+            e.tick(0, Presentation.NONE);
+            e.react(20);
+            e.setMenuOpen(true);
+            for (long t = 16; t < 3_000; t += 16) {
+                Pose p = e.tick(t, Presentation.NONE);
+                assertEquals(1, p.popScale(), 1e-9, v.name());
+                assertEquals(0, p.alertCount(), v.name() + " never shows the alert");
+            }
+        }
+        AvatarMotion bot = new AvatarMotion(tk, AvatarMotion.Variant.BOT);
+        List<Long> blinks = blinkTimes(bot);
+        for (int i = 1; i < blinks.size(); i++) {
+            long gap = blinks.get(i) - blinks.get(i - 1);
+            assertTrue(gap >= 6_000 && gap <= 10_400, "bot blink gap " + gap);
+        }
+        assertTrue(blinks.size() >= 3);
+    }
+
+    @Test
+    void botBreathesSlowlyAndAttentionIsAShortGlanceAndPulse() {
+        AvatarMotion e = new AvatarMotion(tk, AvatarMotion.Variant.BOT);
+        e.tick(0, Presentation.NONE);
+        double min = 2;
+        double max = 0;
+        for (long t = 16; t < 12_000; t += 16) {
+            double s = e.tick(t, Presentation.NONE).bodyScaleX();
+            min = Math.min(min, s);
+            max = Math.max(max, s);
+        }
+        assertTrue(max - min > 0.015 && max - min < 0.03, "subtle breathing: " + (max - min));
+        e.attention(20_000);
+        double peak = 0;
+        for (long t = 20_000; t < 20_900; t += 16) {
+            peak = Math.max(peak, e.tick(t, Presentation.NONE).attention());
+        }
+        assertTrue(peak > 0.9);
+        assertEquals(0, e.tick(21_200, Presentation.NONE).attention(), 1e-9);
+    }
+
+    @Test
+    void reducedAndOffNeverPopShakeOrShowTheAlert() {
+        for (Mode m : new Mode[] {Mode.REDUCED, Mode.OFF}) {
+            AvatarMotion e = engine(m);
+            e.react(5_000);
+            e.setMenuOpen(true);
+            for (long t = 5_000; t <= 6_500; t += 16) {
+                Pose p = e.tick(t, Presentation.NONE);
+                assertEquals(1, p.popScale(), 1e-9, m.name());
+                assertEquals(0, p.shakeX(), 1e-9);
+                assertEquals(0, p.alertCount());
+            }
+        }
     }
 
     @Test
@@ -180,7 +319,6 @@ class AvatarMotionTest {
         assertTrue(e.tick(61_050, Presentation.NONE).reacting(), "100 ms press");
         Pose after = e.tick(61_101, Presentation.NONE);
         assertFalse(after.reacting());
-        assertEquals(0, after.bang(), 1e-9, "REDUCED never shows the surprise mark");
         Pose rings = run(e, 62_000, 62_600, Presentation.LOADING);
         assertEquals(0, rings.ringAngle(), 1e-9, "static, partial rings");
         assertTrue(rings.ringAlpha() > 0.3 && rings.ringAlpha() < 1.0);

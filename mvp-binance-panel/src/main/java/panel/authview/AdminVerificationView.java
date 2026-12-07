@@ -50,6 +50,11 @@ public final class AdminVerificationView extends StackPane {
         long resendSeconds(boolean phone);
 
         void cancel();
+
+        /** Verdadeiro quando o serviço já concluiu o segundo fator (só e-mail, sem estágio SMS). */
+        default boolean completed() {
+            return false;
+        }
     }
 
     /** Abre o desafio (AdminAccessService.startTwoFactor). Lança NotConfigured ou outro erro real. */
@@ -86,6 +91,7 @@ public final class AdminVerificationView extends StackPane {
     private ByxButton verify;
     private ByxOtpInput emailCode;
     private ByxField smsCode;
+    private boolean emailOnly;
     private Label message;
     private String screen = "CHECKING";
 
@@ -219,7 +225,10 @@ public final class AdminVerificationView extends StackPane {
             }
             action(() -> phone ? flow.verifySms(code) : flow.verifyEmail(code), result -> {
                 if (result == TwoFactorResult.OK) {
-                    if (!phone) {
+                    if (!phone && flow.completed()) {
+                        emailOnly = true;
+                        complete();
+                    } else if (!phone) {
                         phone = true;
                         renderStep();
                     } else {
@@ -242,7 +251,7 @@ public final class AdminVerificationView extends StackPane {
         });
         HBox actions = new HBox(8, send, verify, cancelButton("Cancel"));
         actions.setAlignment(Pos.CENTER_LEFT);
-        render(List.of(title("Verification required", "Admin verification · step " + (phone ? 2 : 1) + " of 2"),
+        render(List.of(title("Verification required", phone ? "Admin verification · step 2 of 2" : "Admin verification · email code"),
                 destination, input, message, actions));
         refreshSend();
         send.requestFocus();
@@ -330,8 +339,8 @@ public final class AdminVerificationView extends StackPane {
                 return Boolean.TRUE;
             }, ok -> onSuccess.run());
         });
-        render(List.of(okc, title("Identity verified", "Email and SMS verified."),
-                ByxBadge.of("EMAIL + SMS VERIFIED", ByxBadge.Tone.POSITIVE), trust, message, next));
+        render(List.of(okc, title("Identity verified", emailOnly ? "Email verified." : "Email and SMS verified."),
+                ByxBadge.of(emailOnly ? "EMAIL VERIFIED" : "EMAIL + SMS VERIFIED", ByxBadge.Tone.POSITIVE), trust, message, next));
         next.requestFocus();
     }
 

@@ -135,8 +135,8 @@ class AuthCutoverTest {
     // ---- elevação absoluta -----------------------------------------------------------------------------------------------------------
 
     @Test void authLimitsMatchTheApprovedContractExactly() {
-        assertEquals(Duration.ofHours(8), AuthLimits.ABSOLUTE_TIMEOUT);
-        assertEquals(Duration.ofMinutes(15), AuthLimits.IDLE_TIMEOUT);
+        assertEquals(Duration.ofDays(3), AuthLimits.ABSOLUTE_TIMEOUT);
+        assertEquals(Duration.ofDays(3), AuthLimits.IDLE_TIMEOUT);
         assertEquals(Duration.ofMinutes(10), AuthLimits.RECENT_MFA_WINDOW);
         assertEquals(Duration.ofMinutes(5), AuthLimits.ADMIN_ELEVATION_TIMEOUT);
         assertFalse(AuthLimits.recentMfa(100, 99));

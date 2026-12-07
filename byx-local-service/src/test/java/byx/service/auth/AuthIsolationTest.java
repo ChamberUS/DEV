@@ -153,7 +153,8 @@ class AuthIsolationTest {
         }
         assertFalse(AuthIpc.OPERATIONS.stream().anyMatch(o -> o.matches("auth\\.(execute|querySql|setRole|setMfa|impersonate|override|debugLogin)")));
         assertEquals(Set.of("auth.password", "auth.beginSecondFactor", "auth.verifySecondFactor", "auth.sessionStatus", "auth.logout", "auth.adminElevation", "auth.changePassword",
-                "auth.sendSecondFactorSms", "auth.verifySecondFactorSms", "auth.enrollTrustedDevice", "auth.listTrustedDevices", "auth.revokeTrustedDevice"), AuthIpc.OPERATIONS);
+                "auth.sendSecondFactorSms", "auth.verifySecondFactorSms", "auth.enrollTrustedDevice", "auth.listTrustedDevices", "auth.revokeTrustedDevice",
+                "auth.beginPasswordReset", "auth.completePasswordReset"), AuthIpc.OPERATIONS);
     }
 
     @Test

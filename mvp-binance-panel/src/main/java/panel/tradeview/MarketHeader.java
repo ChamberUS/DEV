@@ -30,7 +30,6 @@ final class MarketHeader extends HBox {
     private final Stat low = new Stat("24h low");
     private final Stat volume = new Stat("24h volume (USDT)"); // janela móvel de 24 h, em USDT
     private final HBox stats = Fx.row(18, mark, high, low, volume);
-    private final Label liveBadge = ByxBadge.of("LIVE OFF", ByxBadge.Tone.NEUTRAL);
     private final ByxStatusDot dot;
     private final Label status = Fx.label(DeskModel.WAITING_TEXT, "byx-desk-status-text");
     private final Label update = Fx.label("", "byx-desk-update");
@@ -57,20 +56,20 @@ final class MarketHeader extends HBox {
         Tooltip.install(pill, feedTip);
         venue.setMinWidth(0);
         HBox.setHgrow(venue, Priority.SOMETIMES);
-        liveBadge.setId("desk-live-badge");
-        liveBadge.setTooltip(new Tooltip("Live trading is OFF. This screen cannot enable it."));
-        for (int i = 1; i < 5; i++) {
-            timeframe.disable(i, "The current backend supplies 1m candles.");
+        // um só selo: a 1ª linha é o feed de mercado (ao vivo, atrasado...), a 2ª é a negociação real (ou a hora do último dado, se atrasar)
+        update.setId("desk-live-badge");
+        // 5m e 15m são montados no painel a partir das velas de 1m (~16 h de histórico); 1h/4h pedem mais histórico
+        for (int i = 3; i < 5; i++) {
+            timeframe.disable(i, "Needs more history than the 1m feed keeps (about 16 hours).");
         }
         timeframe.setId("desk-timeframe");
-        getChildren().addAll(symbol, contract, venue, Fx.spacer(), price, change, stats, liveBadge, pill, timeframe);
+        getChildren().addAll(symbol, contract, venue, Fx.spacer(), price, change, stats, pill, timeframe);
         // o que identifica o mercado nunca é cortado: só o nome do mercado (venue) cede espaço; as estatísticas de 24h
         // saem quando a faixa não comporta (janela mínima 1280)
-        for (var keep : new javafx.scene.Node[] {symbol, contract, price, change, stats, liveBadge, pill, timeframe}) {
+        for (var keep : new javafx.scene.Node[] {symbol, contract, price, change, stats, pill, timeframe}) {
             ((javafx.scene.layout.Region) keep).setMinWidth(USE_PREF_SIZE);
         }
         Fx.shown(stats, false);
-        Fx.shown(update, false);
         widthProperty().addListener((o, a, w) -> syncStats());
     }
 
@@ -112,15 +111,17 @@ final class MarketHeader extends HBox {
             low.set(t.low24h == null ? Fmt.NA : Fmt.price(t.low24h), feed.looksStale());
             volume.set(DeskModel.volume(t.volume24h), feed.looksStale());
         }
-        Fx.text(liveBadge, DeskModel.liveOff(t) ? "LIVE OFF" : "LIVE " + Fmt.text(t.trading).toUpperCase(java.util.Locale.ROOT));
+        String trading = DeskModel.liveOff(t) ? "Real trading off" : "Real trading " + Fmt.text(t.trading).toLowerCase(java.util.Locale.ROOT);
         Fx.text(status, feed.label);
         dot.setState(feed.dot, feed.expectedUnavailable);
         boolean stale = feed.looksStale();
-        Fx.shown(update, stale);
-        Fx.text(update, "LAST UPDATE " + (t.feedUpdatedAt == null ? "—" : Fmt.time(t.feedUpdatedAt)));
+        // dado atrasado: a idade do dado aparece aqui, no lugar do estado da negociação real
+        Fx.text(update, stale ? "Last update " + (t.feedUpdatedAt == null ? "—" : Fmt.time(t.feedUpdatedAt)) : trading);
+        Fx.cls(update, "warn", stale);
         Fx.cls(pill, "stale", stale);
-        pill.setAccessibleText("Market feed: " + feed.label);
-        String tip = "Market feed: " + Fmt.text(t.feed) + " · Backend: " + (t.backendOnline ? "Online" : "Offline");
+        pill.setAccessibleText("Market feed: " + feed.label + ". " + trading);
+        String tip = "Market feed: " + Fmt.text(t.feed) + " · Backend: " + (t.backendOnline ? "Online" : "Offline") + " · " + trading
+                + (DeskModel.liveOff(t) ? ". This screen cannot enable real trading." : "");
         if (!tip.equals(feedTip.getText())) {
             feedTip.setText(tip);
         }

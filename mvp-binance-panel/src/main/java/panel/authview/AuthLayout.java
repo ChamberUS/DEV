@@ -90,7 +90,13 @@ public final class AuthLayout extends HBox {
         footer.setAlignment(Pos.CENTER_LEFT);
         footer.getStyleClass().add("byx-auth-footer");
 
-        topControls = new VBox(8, top, new panel.i18n.LanguageSelector());
+        // the language choice lives IN the top row (step label ... selector): it never sits over the form or its headings
+        panel.i18n.LanguageSelector language = new panel.i18n.LanguageSelector();
+        language.setMinWidth(168);
+        language.setPrefWidth(176);
+        language.setMaxWidth(190);
+        top.getChildren().add(language);
+        topControls = new VBox(8, top);
         topControls.setMaxHeight(Region.USE_PREF_SIZE);
         // sem isso o HBox ocupa a altura toda do StackPane e centraliza o conteúdo
         top.setMaxHeight(Region.USE_PREF_SIZE);

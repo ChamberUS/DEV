@@ -135,7 +135,7 @@ class DeskIncrementalTest {
     void theAgeAdvancesWithTheClockAndTurnsStaleWithoutNewData() throws Exception {
         DeskHarness.fx(() -> {
             DeskHarness d = DeskHarness.open(1440, 900, DeskFixtures.liveWithAccount(1));
-            var age = d.desk.metrics().cells().get(4).value();
+            var age = d.desk.freshness().row(3).valueLabel(); // a idade do dado: painel "Data freshness" (a caixa Data age saiu)
             assertEquals("<1 s", age.getText());
             d.clock.now = DeskFixtures.NOW.plusSeconds(7);
             d.desk.onSnapshot(null);
@@ -144,7 +144,7 @@ class DeskIncrementalTest {
             d.clock.now = DeskFixtures.NOW.plusSeconds(40);
             d.desk.onSnapshot(null);
             assertEquals("STALE", d.desk.header().statusLabel().getText(), "an old timestamp makes the feed stale on its own");
-            assertTrue(age.getStyleClass().contains("stale"));
+            assertTrue(age.getStyleClass().contains("warn"));
             assertEquals("40 s", age.getText());
             d.close();
         });

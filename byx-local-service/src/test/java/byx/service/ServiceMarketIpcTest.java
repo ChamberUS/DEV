@@ -148,11 +148,11 @@ class ServiceMarketIpcTest {
     @Test
     void worstCaseEventsFitTheMarketFrameCapAndTheNormalCapStaysAtEightKiB() {
         assertEquals(8 * 1024, Protocol.MAX_FRAME);
-        assertEquals(16 * 1024, Protocol.MAX_MARKET_FRAME);
-        // pior caso: 120 candles com números longos, 50 trades, 20+20 níveis
+        assertEquals(160 * 1024, Protocol.MAX_MARKET_FRAME);
+        // pior caso: KLINE_LIMIT candles com números longos, 50 trades, 20+20 níveis
         var m = Protocol.mapper();
         var arr = m.createArrayNode();
-        for (int i = 0; i < 120; i++) {
+        for (int i = 0; i < byx.service.market.Allowlist.KLINE_LIMIT; i++) {
             arr.addArray().add(1791265920000L + i * 60_000L).add(12345.678901234567).add(12345.678901234567).add(12345.678901234567).add(12345.678901234567).add(123456789.123456789);
         }
         var n = m.createObjectNode();

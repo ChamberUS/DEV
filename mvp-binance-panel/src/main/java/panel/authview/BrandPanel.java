@@ -52,21 +52,16 @@ public final class BrandPanel extends StackPane {
     private static final BrandFieldModel MODEL = new BrandFieldModel();
     /** Largura da faixa (fração da região): ~2 x FRONT_WIDTH x 1,5. */
     private static final double BAND_WIDTH = 0.36;
-    /** Passo do relógio decorativo: FULL 2,5 quadros/s (faixa de luz; a malha leva 18-40 s por volta), REDUCED 1/s (só a opacidade do brilho, passo < 1/255). */
-    static final long FULL_TICK_MS = 400;
-    static final long REDUCED_TICK_MS = 1000;
     /**
-     * Medido (JFR + ps, janela com foco, JVM de desenvolvimento): qualquer mudança de cena custa ~0,5% de um núcleo POR Hz, quase
-     * independente da área (o custo é apresentar a janela), e o redesenho de canvas+texto custa ~2x isso. Então a faixa de luz da
-     * "onda" (um nó de cena) anda a 2,5 Hz e a malha/estrelas/tagline redesenham a cada 4º quadro (0,6 Hz).
+     * Cadência (FULL): o relógio é UM AnimationTimer (a ~30 quadros/s, mesmo em telas de 60/120 Hz) que só mexe em propriedades baratas de nós de cena
+     * (faixa de luz, opacidade das barras e do brilho), então a onda anda de forma contínua. O texto da tagline (gradiente) atualiza a
+     * ~30 Hz e a malha/estrelas (canvas, o item caro) a ~15 Hz: a deriva da malha leva 18-40 s por volta, então cada redesenho move
+     * menos de ~2 px. REDUCED: só a opacidade do brilho, 1 quadro/s. Tudo pausa sem foco/oculto e retoma na mesma fase.
      */
-    static final int REDRAW_EVERY = 4;
-    /** Relógio de baixa frequência compartilhado (sem laço de animação: o laço de pulsos de 60 Hz só roda quando há o que desenhar). */
-    private static final ScheduledExecutorService CLOCK = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "brand-clock");
-        t.setDaemon(true);
-        return t;
-    });
+    static final long SCENE_STEP_MS = Long.getLong("byx.brand.sceneMs", 33);
+    static final long TEXT_STEP_MS = Long.getLong("byx.brand.textMs", 33);
+    static final long MESH_STEP_MS = Long.getLong("byx.brand.meshMs", 66);
+    static final long REDUCED_STEP_MS = 1000; // REDUCED mantém o comportamento anterior (1 quadro/s)
 
     private final MotionService motion;
     /** Preenchimento (fundo + triângulos): metade da resolução, ampliado 2x. */
@@ -82,9 +77,16 @@ public final class BrandPanel extends StackPane {
     private final Text line1 = new Text("Capital, measured.");
     private final Text line2 = new Text("Research before risk.");
     private final VBox content;
-    private ScheduledFuture<?> clock;
-    private final AtomicBoolean queued = new AtomicBoolean();
-    private long generation;
+    private boolean driving;
+    private long lastNs;
+    private long lastTextNs;
+    private long lastMeshNs;
+    private final javafx.animation.AnimationTimer driver = new javafx.animation.AnimationTimer() {
+        @Override
+        public void handle(long now) {
+            pulse(now);
+        }
+    };
     private double phase = BrandFieldModel.STATIC_PHASE;
     private double t;
     private long last;
@@ -219,7 +221,7 @@ public final class BrandPanel extends StackPane {
     }
 
     public boolean running() {
-        return clock != null;
+        return driving;
     }
 
     public int frames() {
@@ -292,39 +294,43 @@ public final class BrandPanel extends StackPane {
             return; // pausado: o último quadro fica na tela
         }
         last = 0;
-        long period = m == MotionPreference.FULL ? FULL_TICK_MS : REDUCED_TICK_MS;
-        long token = ++generation;
-        clock = CLOCK.scheduleWithFixedDelay(() -> {
-            if (queued.compareAndSet(false, true)) {
-                try {
-                    javafx.application.Platform.runLater(() -> {
-                        queued.set(false);
-                        tick(token);
-                    });
-                } catch (IllegalStateException noToolkit) {
-                    queued.set(false);
-                }
-            }
-        }, 0, period, TimeUnit.MILLISECONDS);
+        lastNs = 0;
+        lastTextNs = 0;
+        lastMeshNs = 0;
+        driving = true;
+        driver.start();
     }
 
-    /** Um quadro do relógio (thread FX). */
-    private void tick(long token) {
-        if (token != generation || clock == null) {
+    /** Um pulso do relógio (thread FX, ~60 Hz em FULL). */
+    private void pulse(long nowNs) {
+        if (!driving) {
             return;
         }
-        long now = System.nanoTime();
-        double dt = last == 0 ? 0 : Math.min(250, (now - last) / 1e6);
-        last = now;
-        t += dt;
+        double dt = lastNs == 0 ? 0 : Math.min(100, (nowNs - lastNs) / 1e6);
         if (motion.preference.get() == MotionPreference.FULL) {
+            if (lastNs != 0 && (nowNs - lastNs) / 1e6 < SCENE_STEP_MS - 3) {
+                return; // cada mudança de cena custa uma apresentação da janela: 30 quadros/s bastam para uma luz suave
+            }
+            lastNs = nowNs;
+            t += dt;
             phase = BrandFieldModel.advance(phase, dt, loading);
-            placeBand(phase);
-            if (frames % REDRAW_EVERY == 0) {
+            placeBand(phase); // contínuo: um nó de cena que só se desloca
+            setGlow(0.14 + BrandFieldModel.g((phase - 0.6) / 0.12) * 0.06);
+            paintBars(phase, true);
+            if (lastTextNs == 0 || (nowNs - lastTextNs) / 1e6 >= TEXT_STEP_MS) {
+                lastTextNs = nowNs;
+                paintTagline(phase, true);
+            }
+            if (lastMeshNs == 0 || (nowNs - lastMeshNs) / 1e6 >= MESH_STEP_MS) {
+                lastMeshNs = nowNs;
                 draw(t, phase, true);
-                paintDom(phase, true);
             }
         } else {
+            if (lastNs != 0 && (nowNs - lastNs) / 1e6 < REDUCED_STEP_MS) {
+                return;
+            }
+            lastNs = nowNs;
+            t += dt;
             // REDUCED: malha parada; só a opacidade do brilho respira (nenhum redesenho do canvas)
             double pulse = 0.03 * Math.sin(2 * Math.PI * t / BrandFieldModel.REDUCED_GLOW_PERIOD_MS);
             setGlow(0.14 + pulse);
@@ -333,10 +339,9 @@ public final class BrandPanel extends StackPane {
     }
 
     private void stop() {
-        generation++;
-        if (clock != null) {
-            clock.cancel(false);
-            clock = null;
+        if (driving) {
+            driving = false;
+            driver.stop();
         }
     }
 
@@ -354,6 +359,11 @@ public final class BrandPanel extends StackPane {
     }
 
     private void paintDom(double p, boolean wave) {
+        paintBars(p, wave);
+        paintTagline(p, wave);
+    }
+
+    private void paintBars(double p, boolean wave) {
         if (entrance.isEmpty()) { // durante a entrada única as barras pertencem a ela
             for (int n = 0; n < bars.size(); n++) {
                 double target = BrandFieldModel.barOpacity(n, p, wave);
@@ -362,6 +372,9 @@ public final class BrandPanel extends StackPane {
                 }
             }
         }
+    }
+
+    private void paintTagline(double p, boolean wave) {
         // varredura da tagline: banda clara em 150% p - 20% da largura (só FULL)
         if (wave) {
             double c = 1.5 * p - 0.20;

@@ -119,11 +119,16 @@ class PrivateCapabilityGateTest {
                 // o caminho de migração usa as APIs SecKeychain* SÓ para LER os itens legados fixos (LegacyKeychain)
                 boolean migrator = f.toString().contains("/migration/");
                 boolean legacyKeychain = f.toString().endsWith("migration/LegacyKeychain.java");
+                // exceção ESPECÍFICA: o cliente assinado da conta REAL do bot (lista fechada de rotas Spot ETHUSDT) mora só no pacote trade
+                boolean spotTrade = f.toString().endsWith("trade/BinanceSpot.java") || f.toString().endsWith("trade/SpotTransport.java");
                 for (String banned : List.of("X-MBX-APIKEY", "listenKey", "/fapi/v1/order", "/fapi/v2/account", "signature=", "SecKeychain", "api_key", "apiKey", "apiSecret")) {
                     if (migrator && banned.equals("apiKey") && src.replace("twilio.apiKeySid", "").indexOf("apiKey") < 0) {
                         continue;
                     }
                     if (legacyKeychain && banned.equals("SecKeychain")) {
+                        continue;
+                    }
+                    if (spotTrade && (banned.equals("X-MBX-APIKEY") || banned.equals("signature="))) {
                         continue;
                     }
                     assertFalse(src.contains(banned), f + " must not contain " + banned);

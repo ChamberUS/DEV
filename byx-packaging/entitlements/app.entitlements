@@ -6,5 +6,8 @@
          ("Could not reserve enough space for code cache", provado em 2026-10-06). -->
     <key>com.apple.security.cs.allow-jit</key>
     <true/>
+    <!-- Fase 2d-1: o app é o "responsável" pelo leitor de QR que o serviço abre (a câmera lê a resposta do iPhone no Safe); o macOS pede a permissão em nome do BYX. -->
+    <key>com.apple.security.device.camera</key>
+    <true/>
 </dict>
 </plist>

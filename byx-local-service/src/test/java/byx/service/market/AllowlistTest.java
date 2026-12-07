@@ -19,12 +19,26 @@ class AllowlistTest {
     private final Allowlist allow = Allowlist.production();
 
     @Test
-    void productionAllowlistIsExactlyTheFourPublicRoutes() {
+    void productionAllowlistIsExactlyThePublicRoutes() {
         assertEquals(Set.of(
                 "wss://fstream.binance.com/public/stream?streams=ethusdt@depth@100ms",
                 "wss://fstream.binance.com/market/stream?streams=ethusdt@aggTrade/ethusdt@markPrice@1s/ethusdt@ticker/ethusdt@kline_1m",
                 "https://fapi.binance.com/fapi/v1/depth?symbol=ETHUSDT&limit=1000",
-                "https://fapi.binance.com/fapi/v1/klines?symbol=ETHUSDT&interval=1m&limit=120"), allow.entries());
+                "https://fapi.binance.com/fapi/v1/klines?symbol=ETHUSDT&interval=1m&limit=1000",
+                "https://fapi.binance.com/fapi/v1/klines?symbol=ETHUSDT&interval=15m&limit=300",
+                "https://api.binance.com/api/v3/ticker/bookTicker?symbol=ETHUSDT",
+                // livro-razão (fase 1): preço público só para estimar o valor em dólar das carteiras
+                "https://api.binance.com/api/v3/ticker/price?symbol=ETHUSDT",
+                "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT",
+                // DEMO multimoedas (aprovado em 2026-12-06): um pedido com os preços + velas de 15 min do Spot de cada moeda da lista fixa
+                "https://api.binance.com/api/v3/ticker/price?symbols=%5B%22ETHUSDT%22,%22BTCUSDT%22,%22ARBUSDT%22,%22LINKUSDT%22,%22UNIUSDT%22,%22GMXUSDT%22,%22PENDLEUSDT%22,%22AAVEUSDT%22%5D",
+                "https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=15m&limit=300",
+                "https://api.binance.com/api/v3/klines?symbol=ARBUSDT&interval=15m&limit=300",
+                "https://api.binance.com/api/v3/klines?symbol=LINKUSDT&interval=15m&limit=300",
+                "https://api.binance.com/api/v3/klines?symbol=UNIUSDT&interval=15m&limit=300",
+                "https://api.binance.com/api/v3/klines?symbol=GMXUSDT&interval=15m&limit=300",
+                "https://api.binance.com/api/v3/klines?symbol=PENDLEUSDT&interval=15m&limit=300",
+                "https://api.binance.com/api/v3/klines?symbol=AAVEUSDT&interval=15m&limit=300"), allow.entries());
         for (URI u : List.of(Allowlist.WS_PUBLIC, Allowlist.WS_MARKET, Allowlist.REST_DEPTH, Allowlist.REST_KLINES)) {
             assertTrue(allow.permits(u));
         }
@@ -97,7 +111,7 @@ class AllowlistTest {
                 "https://fapi.binance.com/fapi/v1/depth?symbol=ethusdt&limit=1000",
                 "https://fapi.binance.com/fapi/v1/depth?symbol=ETHUSDT&limit=5000",
                 "https://fapi.binance.com/fapi/v1/klines?symbol=ETHUSDT&interval=1m&limit=1500",
-                "https://fapi.binance.com/fapi/v1/klines?symbol=ETHUSDT&interval=1m&limit=120#frag",
+                "https://fapi.binance.com/fapi/v1/klines?symbol=ETHUSDT&interval=1m&limit=1000#frag",
                 "wss://fstream.binance.com/public/stream?streams=btcusdt@depth@100ms",
                 "wss://fstream.binance.com/public/stream?streams=ethusdt@depth@100ms/btcusdt@depth@100ms")) {
             assertFalse(allow.permits(URI.create(u)), u);

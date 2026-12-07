@@ -69,6 +69,99 @@ class MascotAvatarTest {
     }
 
     @Test
+    void noAlertAtStartUpAndAClickShowsOneSingleTextThatNeverExceedsThreeMarks() throws Exception {
+        Object[] r = FxBridge.fx(() -> {
+            Fixture f = new Fixture(MotionPreference.FULL, false);
+            f.frames(3_000); // a focused, visible window for three seconds: nothing may appear by itself
+            String atStart = f.avatar.alertTextShown();
+            int nodes0 = FxCount.count(f.avatar.art());
+            f.button.fire();
+            f.frames(100);
+            String one = f.avatar.alertTextShown();
+            f.frames(200);
+            String two = f.avatar.alertTextShown();
+            f.frames(200);
+            String three = f.avatar.alertTextShown();
+            f.frames(900);
+            String held = f.avatar.alertTextShown();
+            f.frames(1_100);
+            String gone = f.avatar.alertTextShown();
+            int nodes1 = FxCount.count(f.avatar.art());
+            int worst = 0;
+            for (int i = 0; i < 200; i++) { // a click storm: the same single node is restarted, never multiplied
+                f.button.fire();
+                f.frames(16);
+                worst = Math.max(worst, f.avatar.alertTextShown().length());
+            }
+            f.frames(2_300);
+            Object[] out = {atStart, one, two, three, held, gone, nodes0, nodes1, worst, FxCount.count(f.avatar.art()), f.avatar.alertTextShown()};
+            f.close();
+            return out;
+        });
+        assertEquals("", r[0], "nothing at start-up");
+        assertEquals("!", r[1]);
+        assertEquals("!!", r[2]);
+        assertEquals("!!!", r[3]);
+        assertEquals("!!!", r[4]);
+        assertEquals("", r[5], "removed after 2 s");
+        assertEquals((int) r[6], (int) r[7], "the alert is one pre-existing node: no node is created per click");
+        assertTrue((int) r[8] <= 3, "never more than three marks: " + r[8]);
+        assertEquals((int) r[6], (int) r[9], "no accumulation after a click storm");
+        assertEquals("", r[10]);
+    }
+
+    @Test
+    void eachVariantHasItsIdentityColourAndOnlyItsOwnAccessoryAndStateNeverRecolours() throws Exception {
+        Object[] r = FxBridge.fx(() -> {
+            MotionService motion = new MotionService();
+            motion.preference.set(MotionPreference.OFF); // identity must be fully visible without any animation
+            Fixture nav = new Fixture(MotionPreference.OFF, false);
+            MascotAvatar assistant = MascotAvatar.standalone(AvatarMotion.Variant.ASSISTANT, 44, motion);
+            MascotAvatar bot = MascotAvatar.standalone(AvatarMotion.Variant.BOT, 160, motion);
+            javafx.scene.layout.HBox row = new javafx.scene.layout.HBox(assistant.view(), bot.view());
+            nav.root.getChildren().add(row);
+            nav.root.applyCss();
+            nav.root.layout();
+            Object[] out = new Object[12];
+            out[0] = nav.avatar.identityColor();
+            out[1] = assistant.identityColor();
+            out[2] = bot.identityColor();
+            out[3] = FxCount.count(nav.avatar.art());
+            out[4] = FxCount.count(assistant.art());
+            out[5] = FxCount.count(bot.art());
+            // the states never recolour the identity
+            for (MascotAvatar.PresenceState st : MascotAvatar.PresenceState.values()) {
+                bot.setPresence(st);
+                if (!bot.identityColor().equals(MascotAvatar.IDENTITY.get(AvatarMotion.Variant.BOT))) {
+                    out[6] = "recoloured by " + st;
+                }
+            }
+            // accessories never change the art box (the centre the transitions use) nor the hit target
+            out[7] = assistant.artBoundsInScene().getWidth();
+            out[8] = bot.artBoundsInScene().getWidth();
+            out[9] = assistant.art().isMouseTransparent();
+            out[11] = new double[] {assistant.view().getBoundsInParent().getWidth(), bot.view().getBoundsInParent().getWidth()};
+            assistant.dispose();
+            bot.dispose();
+            nav.close();
+            return out;
+        });
+        assertEquals(javafx.scene.paint.Color.web("#384560"), r[0]);
+        assertEquals(javafx.scene.paint.Color.web("#7C96FF"), r[1]);
+        assertEquals(javafx.scene.paint.Color.web("#E9B44C"), r[2]);
+        int navNodes = (int) r[3];
+        assertEquals(navNodes + 3, (int) r[4], "assistant adds exactly the + badge (disc + 2 bars)");
+        assertEquals(navNodes + 1, (int) r[5], "bot adds exactly one dot");
+        assertEquals(null, r[6], "operational state never recolours the mascot: " + r[6]);
+        assertEquals(44.0, (double) r[7], 0.01, "art box = size: accessories do not enlarge it");
+        assertEquals(160.0, (double) r[8], 0.01);
+        assertEquals(true, r[9]);
+        double[] hosts = (double[]) r[11];
+        assertEquals(44.0, hosts[0], 0.5, "the host (hit target) is not enlarged by the badge");
+        assertEquals(160.0, hosts[1], 0.5);
+    }
+
+    @Test
     void theArtworkReplacesTheInitialsInTheSameButton() throws Exception {
         Object[] r = FxBridge.fx(() -> {
             Fixture f = new Fixture(MotionPreference.FULL, false);
@@ -178,16 +271,16 @@ class MascotAvatarTest {
             Fixture f = new Fixture(MotionPreference.FULL, false);
             javafx.beans.property.SimpleBooleanProperty menuOpen = new javafx.beans.property.SimpleBooleanProperty();
             f.avatar.bindMenuOpen(menuOpen);
-            var before = f.button.localToScene(f.button.getBoundsInLocal());
+            var before = f.button.localToScene(f.button.getLayoutBounds());
             Node graphic = f.button.getGraphic();
             menuOpen.set(true);
             f.button.fire();
             f.frames(1_000);
-            var during = f.button.localToScene(f.button.getBoundsInLocal());
-            boolean looks = Math.abs(f.avatar.pose().eyeY() - MascotTokens.shared().menuTargetY()) < 0.1;
+            var during = f.button.localToScene(f.button.getLayoutBounds());
+            boolean looks = f.avatar.pose().popScale() > 1.2; // popped out of the circle while the menu is open
             menuOpen.set(false);
             f.frames(1_000);
-            var after = f.button.localToScene(f.button.getBoundsInLocal());
+            var after = f.button.localToScene(f.button.getLayoutBounds());
             Object[] out = {before.equals(during), before.equals(after), f.button.getParent() == f.root, f.button.getGraphic() == graphic, looks};
             f.close();
             return out;
@@ -195,6 +288,39 @@ class MascotAvatarTest {
         for (Object o : r) {
             assertEquals(true, o);
         }
+    }
+
+    /** The body is centred in its host before a click, popped with the menu open, and again after closing (no off-centre drift). */
+    @Test
+    void theBodyStaysGeometricallyCentredThroughPopAndClose() throws Exception {
+        double[] d = FxBridge.fx(() -> {
+            Fixture f = new Fixture(MotionPreference.FULL, false);
+            javafx.beans.property.SimpleBooleanProperty menu = new javafx.beans.property.SimpleBooleanProperty();
+            f.avatar.bindMenuOpen(menu);
+            javafx.scene.shape.SVGPath body = (javafx.scene.shape.SVGPath) f.avatar.art().lookup(".byx-mascot-body");
+            var host = f.button.localToScene(f.button.getLayoutBounds());
+            double hx = host.getMinX() + host.getWidth() / 2;
+            double hy = host.getMinY() + host.getHeight() / 2;
+            f.frames(500);
+            var b0 = body.localToScene(body.getBoundsInLocal());
+            double d0 = Math.hypot(b0.getMinX() + b0.getWidth() / 2 - hx, b0.getMinY() + b0.getHeight() / 2 - hy);
+            f.avatar.engine().react(f.clock.get());
+            menu.set(true);
+            f.frames(1_500);
+            var b1 = body.localToScene(body.getBoundsInLocal());
+            double d1 = Math.hypot(b1.getMinX() + b1.getWidth() / 2 - hx, b1.getMinY() + b1.getHeight() / 2 - hy);
+            double grown = b1.getWidth() / b0.getWidth();
+            menu.set(false);
+            f.frames(2_500);
+            var b2 = body.localToScene(body.getBoundsInLocal());
+            double d2 = Math.hypot(b2.getMinX() + b2.getWidth() / 2 - hx, b2.getMinY() + b2.getHeight() / 2 - hy);
+            f.close();
+            return new double[] {d0, d1, d2, grown};
+        });
+        assertTrue(d[0] < 0.6, "centred at rest: " + d[0]);
+        assertTrue(d[1] < 0.6, "still centred while popped: " + d[1]);
+        assertTrue(d[2] < 0.6, "centred again after closing: " + d[2]);
+        assertTrue(d[3] > 1.3, "and it really grew: " + d[3]);
     }
 
     @Test

@@ -15,8 +15,9 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * Adaptadores REAIS do segundo fator, DENTRO do serviço: e-mail (Resend, código de 6 dígitos gerado pelo serviço) e SMS (Twilio Verify, código
- * gerado e conferido pelo provedor). Os segredos (chave Resend, segredo Twilio) vêm só do cofre do serviço (escopo PRODUCTION) a cada uso, nunca de
+ * Adaptadores REAIS do segundo fator, DENTRO do serviço: e-mail (Resend, código de 6 dígitos gerado pelo serviço). O estágio SMS (Twilio
+ * Verify) foi DESATIVADO por decisão do proprietário (2026-12-05: o SMS foi extinto); o código do adaptador SMS continua aqui, mas
+ * {@link #smsRequired()} é falso, então o e-mail sozinho conclui o segundo fator e a configuração do Twilio deixa de ser exigida. Os segredos (chave Resend, segredo Twilio) vêm só do cofre do serviço (escopo PRODUCTION) a cada uso, nunca de
  * propriedade, ambiente, arquivo ou argv, e NUNCA chegam ao painel; só a configuração não secreta (remetente, SIDs) vem do snapshot cifrado. O painel só
  * pede begin/verify. Falha do provedor ⇒ {@link DeliveryException} fixa (sem corpo, sem segredo). O OTP de e-mail nunca é logado.
  */
@@ -38,13 +39,18 @@ public final class RealSecondFactor implements SecondFactorProvider {
 
     @Override
     public boolean configured() {
-        ProviderSettings p = settings.get();
-        return p.emailConfigured() && p.smsConfigured() && present(resendKey) && present(twilioSecret);
+        return emailConfigured();
     }
 
     @Override
+    public boolean emailConfigured() {
+        return settings.get().emailConfigured() && present(resendKey);
+    }
+
+    /** SMS desativado (2026-12-05): o segundo fator do admin é só o código por e-mail. */
+    @Override
     public boolean smsRequired() {
-        return true;
+        return false;
     }
 
     private boolean present(SecretId id) {
@@ -86,6 +92,34 @@ public final class RealSecondFactor implements SecondFactorProvider {
             body.putArray("to").add(a.email());
             body.put("subject", "MVP Binance — Administrator Verification");
             body.put("text", "MVP Binance\n\nAdministrator verification code\n\n" + new String(code) + "\n\nThis code expires in 5 minutes.\nNever share this code.");
+            HttpTransport.Response r = http.post("https://api.resend.com/emails", Map.of("Authorization", "Bearer " + key), "application/json", JSON.writeValueAsBytes(body));
+            if (r.status() < 200 || r.status() >= 300) {
+                throw new DeliveryException();
+            }
+        } catch (IOException e) {
+            throw new DeliveryException();
+        }
+    }
+
+    @Override
+    public void deliverPasswordReset(Account a, char[] code) throws DeliveryException {
+        String text = "BYX-MVP\n\nPassword reset requested for this terminal.\n\nUsername: " + a.username() + "\nReset code: " + new String(code)
+                + "\n\nThis code expires in 5 minutes. If you did not request it, ignore this email; your password stays the same.\nNever share this code.";
+        sendEmail(a, code, "BYX-MVP — Password reset", text);
+    }
+
+    private void sendEmail(Account a, char[] code, String subject, String text) throws DeliveryException {
+        ProviderSettings p = settings.get();
+        if (!p.emailConfigured() || a.email() == null || code.length != 6) {
+            throw new DeliveryException();
+        }
+        String key = secret(resendKey);
+        try {
+            ObjectNode body = JSON.createObjectNode();
+            body.put("from", p.resendFromAddress());
+            body.putArray("to").add(a.email());
+            body.put("subject", subject);
+            body.put("text", text);
             HttpTransport.Response r = http.post("https://api.resend.com/emails", Map.of("Authorization", "Bearer " + key), "application/json", JSON.writeValueAsBytes(body));
             if (r.status() < 200 || r.status() >= 300) {
                 throw new DeliveryException();

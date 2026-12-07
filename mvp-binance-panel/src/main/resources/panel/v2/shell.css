@@ -93,8 +93,13 @@
 .byx-avatar.expanded { -fx-background-color: -byx-accent, -byx-bg0, -byx-avatar-bg; -fx-background-insets: -2, 0, 0; -fx-background-radius: 20, 18, 18; }
 .byx-avatar:focus-visible { -fx-border-color: -byx-trading; -fx-border-width: 2; -fx-border-insets: -4; -fx-border-radius: 22; } /* MOTION §3: 2 px accent.trading outside the circle */
 /* B03 mascot artwork (vector, 100-unit box). Colors only through tokens. */
-.byx-mascot-body { -fx-fill: -byx-bg-canvas; -fx-stroke: #FFFFFF2E; -fx-stroke-width: 1.6; }
-.byx-mascot-eye { -fx-fill: -byx-text-primary; }
+/* identity: the same dark face and light eyes in every variant and theme; the contour colour (and accessory) per variant is set from MascotAvatar.IDENTITY */
+.byx-mascot-body { -fx-fill: #080B13; -fx-stroke-width: 1.6; }
+.byx-mascot-eye { -fx-fill: #EDF1F9; }
+.byx-mascot-badge { -fx-fill: #080B13; -fx-stroke-width: 1.6; }
+.byx-mascot-plus { -fx-fill: #EDF1F9; }
+.byx-mascot-dot { -fx-stroke: #080B13; -fx-stroke-width: 1.4; }
+.byx-mascot-alert { -fx-fill: -byx-warning; }
 .byx-mascot-ring { -fx-fill: transparent; -fx-stroke-width: 2.4; -fx-stroke-line-cap: round; }
 .byx-mascot-ring-1 { -fx-stroke: -byx-ring-1; }
 .byx-mascot-ring-2 { -fx-stroke: -byx-ring-2; }
@@ -180,3 +185,23 @@
 }
 .byx-palette-scroll .scroll-bar .increment-arrow, .byx-palette-scroll .scroll-bar .decrement-arrow { -fx-padding: 0; -fx-shape: " "; }
 .byx-palette-scroll .corner { -fx-background-color: transparent; }
+
+/* ---------- Bot presence (calm BOT mascot). The operational state is shown by text/badges, never by recolouring the mascot ---------- */
+.byx-bot-presence { -fx-background-color: #FFFFFF0A, -byx-bg1; }
+.byx-bot-stage { -fx-alignment: center; }
+
+/* ---------- Assistant panel ---------- */
+.byx-assistant {
+    -fx-background-color: #FFFFFF14, -byx-bg1; -fx-background-insets: 0, 1; -fx-background-radius: 16, 15;
+    -fx-effect: dropshadow(gaussian, #00000099, 24, 0.1, 0, 8);
+}
+.byx-assistant:focused { -fx-border-color: -byx-trading; -fx-border-width: 1; -fx-border-radius: 16; }
+.byx-assistant-header { -fx-padding: 14 14 12 14; -fx-border-color: transparent transparent -byx-line transparent; }
+.byx-assistant-close { -fx-background-color: transparent; -fx-text-fill: -byx-text-secondary; -fx-background-radius: 8; -fx-cursor: hand; -fx-padding: 6 10; }
+.byx-assistant-close:hover { -fx-background-color: -byx-bg2; -fx-text-fill: -byx-text-primary; }
+.byx-assistant-close:focus-visible { -fx-border-color: -byx-trading; -fx-border-width: 2; -fx-border-radius: 8; }
+.byx-assistant-bubble {
+    -fx-background-color: -byx-bg2; -fx-background-radius: 12; -fx-padding: 12 14; -fx-text-fill: -byx-text-primary;
+    -fx-font-family: "Schibsted Grotesk"; -fx-font-size: 14px;
+}
+.byx-assistant-composer { -fx-padding: 12 14 14 14; -fx-border-color: -byx-line transparent transparent transparent; }

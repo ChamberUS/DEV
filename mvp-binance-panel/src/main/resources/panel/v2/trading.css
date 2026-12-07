@@ -180,3 +180,15 @@
 .byx-markets-big { -fx-font-family: "JetBrains Mono SemiBold"; -fx-font-size: 30px; -fx-min-height: 36; -fx-text-fill: -byx-text-primary; }
 .byx-markets-big.na { -fx-text-fill: -byx-text-tertiary; }
 .byx-desk-tab.selected-label { -fx-text-fill: -byx-text-primary; -fx-background-color: -byx-accent; -fx-background-insets: 37 0 -1 0; -fx-padding: 10 0 10 0; }
+/* Bot vivo no gráfico e na atividade do Desk */
+.byx-desk-chart-bot { -fx-background-color: transparent; }
+.byx-desk-chart-bot-bubble { -fx-background-color: -byx-bg2; -fx-background-radius: 12 12 12 3; -fx-border-color: -byx-line; -fx-border-radius: 12 12 12 3; -fx-padding: 8 12 8 12; -fx-opacity: 0.95; -fx-effect: dropshadow(gaussian, #00000055, 10, 0, 0, 2); }
+.byx-desk-chart-bot-bubble:hover { -fx-border-color: -byx-accent; }
+.byx-desk-chart-bot-bubble.off { -fx-opacity: 0.75; }
+.byx-desk-chart-bot-thought { -fx-text-fill: -byx-text-primary; -fx-font-size: 13px; -fx-font-weight: bold; }
+.byx-desk-chart-tools { -fx-background-color: -byx-bg2; -fx-background-radius: 8; -fx-padding: 3; -fx-opacity: 0.92; }
+.byx-desk-chart-tool { -fx-background-color: transparent; -fx-text-fill: -byx-text-secondary; -fx-font-size: 13px; -fx-padding: 3 9 3 9; -fx-background-radius: 6; -fx-cursor: hand; }
+.byx-desk-chart-tool:hover { -fx-background-color: -byx-hover; -fx-text-fill: -byx-text-primary; }
+.byx-desk-activity .byx-label.tone-pos { -fx-text-fill: -byx-positive; }
+.byx-desk-activity .byx-label.tone-neg { -fx-text-fill: -byx-negative; }
+.byx-desk-activity .byx-label.tone-warn { -fx-text-fill: -byx-warning; }

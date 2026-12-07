@@ -65,21 +65,21 @@ class AvatarHeaderTest {
             var avatar = f.shell.topBar().avatar();
             Node graphic = avatar.getGraphic();
             Node parent = avatar.getParent();
-            var bounds = avatar.localToScene(avatar.getBoundsInLocal());
+            var bounds = avatar.localToScene(avatar.getLayoutBounds());
             String[] routes = {"t-desk", "t-markets", "t-byx", "t-benefits", "t-home", "t-chain-data", "h-faq", "t-settings", "t-home"};
             for (int i = 0; i < 120; i++) {
                 f.router.request(routes[i % routes.length]);
                 if (i % 3 == 0) {
                     f.menu.open(true);
                     f.shell.layout();
-                    boolean same = avatar.localToScene(avatar.getBoundsInLocal()).equals(bounds);
+                    boolean same = avatar.localToScene(avatar.getLayoutBounds()).equals(bounds);
                     if (!same || f.shell.topBar().avatar().getGraphic() != graphic) {
                         return new Object[] {"moved while menu open at " + i};
                     }
                     f.menu.close();
                 }
             }
-            Object[] out = {avatar.getGraphic() == graphic, avatar.getParent() == parent, avatar.localToScene(avatar.getBoundsInLocal()).equals(bounds),
+            Object[] out = {avatar.getGraphic() == graphic, avatar.getParent() == parent, avatar.localToScene(avatar.getLayoutBounds()).equals(bounds),
                     f.shell.topBar().mascot().sceneFilterCount(), f.menu.isOpen()};
             f.close();
             return out;

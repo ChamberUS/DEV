@@ -11,7 +11,7 @@ import javafx.scene.layout.VBox;
 import panel.design.ByxFonts;
 
 /**
- * Faixa de métricas V2 (84 px): Equity, Daily PnL, Exposure, Drawdown, Data age. Cada célula está em um de
+ * Faixa de métricas V2 (84 px): Equity, Daily PnL, Exposure, Drawdown (da conta real; sem ela, do bot acompanhado). Cada célula está em um de
  * READY, N/A, STALE ou UNAVAILABLE e mostra uma razão discreta quando existe ("No account", "No feed").
  */
 final class MetricsStrip extends HBox {
@@ -22,7 +22,7 @@ final class MetricsStrip extends HBox {
     MetricsStrip() {
         getStyleClass().addAll("byx-panel", "byx-desk-metrics");
         setId("desk-metrics");
-        for (String title : new String[] {"Equity", "Daily PnL", "Exposure", "Drawdown", "Data age"}) {
+        for (String title : new String[] {"Equity", "Daily PnL", "Exposure", "Drawdown"}) {
             Cell c = new Cell(title);
             cells.add(c);
             getChildren().add(c);

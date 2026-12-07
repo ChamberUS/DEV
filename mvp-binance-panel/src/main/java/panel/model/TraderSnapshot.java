@@ -11,9 +11,13 @@ public class TraderSnapshot {
     }
 
     /** openTimeMs = abertura real do candle (epoch ms); 0 = desconhecido (dados que não trazem horário). */
-    public record Candle(double open, double high, double low, double close, long openTimeMs) {
+    public record Candle(double open, double high, double low, double close, long openTimeMs, double volume) {
         public Candle(double open, double high, double low, double close) {
-            this(open, high, low, close, 0L);
+            this(open, high, low, close, 0L, 0);
+        }
+
+        public Candle(double open, double high, double low, double close, long openTimeMs) {
+            this(open, high, low, close, openTimeMs, 0);
         }
     }
 

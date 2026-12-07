@@ -75,16 +75,30 @@ class RealSecondFactorTest {
     }
 
     @Test
-    void configuredNeedsBothProvidersAndBothSecretsInTheVault() {
+    void configuredNeedsOnlyTheEmailProviderSinceSmsWasRetired() {
         assertTrue(rsf.configured());
-        assertTrue(rsf.smsRequired());
+        assertFalse(rsf.smsRequired(), "SMS stage retired (2026-12-05)");
         vault.remove(SecretId.TWILIO_API_SECRET);
-        assertFalse(rsf.configured(), "missing Twilio secret");
-        vault.put(SecretId.TWILIO_API_SECRET, new byte[] {1});
+        assertTrue(rsf.configured(), "Twilio is no longer required");
+        settings = new ProviderSettings("a@example.test", "bad", SK, VA);
+        assertTrue(rsf.configured(), "Twilio SIDs are no longer required");
         settings = new ProviderSettings(null, ACC, SK, VA);
         assertFalse(rsf.configured(), "missing sender");
-        settings = new ProviderSettings("a@example.test", "bad", SK, VA);
-        assertFalse(rsf.configured(), "malformed SID");
+        settings = new ProviderSettings("a@example.test", ACC, SK, VA);
+        vault.remove(SecretId.RESEND_API_KEY);
+        assertFalse(rsf.configured(), "missing Resend key");
+        assertFalse(rsf.emailConfigured());
+    }
+
+    @Test
+    void passwordResetEmailCarriesUsernameAndCodeOnlyToTheAccountEmail() throws Exception {
+        rsf.deliverPasswordReset(acc, "654321".toCharArray());
+        String[] c = calls.get(0);
+        assertEquals("https://api.resend.com/emails", c[0]);
+        assertTrue(c[3].contains("someone@example.test") && c[3].contains("654321") && c[3].contains("Password reset") && c[3].contains(acc.username()));
+        assertFalse(String.join("\n", logs).contains("654321"), "code never logged");
+        next = new HttpTransport.Response(500, "{}");
+        assertThrows(SecondFactorProvider.DeliveryException.class, () -> rsf.deliverPasswordReset(acc, "654321".toCharArray()));
     }
 
     @Test

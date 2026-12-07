@@ -210,3 +210,13 @@
 .rail-brand { -fx-padding: 14 0 22 0; -fx-min-height: 64; -fx-pref-height: 64; -fx-max-height: 64; }
 .rail-settings { -fx-min-height: 66; -fx-pref-height: 66; -fx-max-height: 66; -fx-padding: 0 0 14 0; }
 .market-feed-dot { -fx-min-width: 7; -fx-max-width: 7; -fx-min-height: 7; -fx-max-height: 7; -fx-background-radius: 4; -fx-background-color: -disabled; }
+/* Bots: card por bot (lista) e detalhe */
+.bot-card { -fx-cursor: hand; }
+.bot-card-name { -fx-font-size: 17px; -fx-font-weight: bold; }
+.bot-avatar { -fx-fill: -accent; }
+.bot-avatar-text { -fx-text-fill: #0B0F17; -fx-font-weight: bold; -fx-font-size: 13px; }
+.bot-now { -fx-font-size: 14px; }
+.bot-how > .title { -fx-font-weight: bold; }
+
+.bot-speech { -fx-background-color: -byx-bg2; -fx-background-radius: 14 14 14 4; -fx-border-color: -byx-line; -fx-border-radius: 14 14 14 4; -fx-padding: 10 14 10 14; }
+.bot-speech-thought { -fx-text-fill: -byx-text-primary; -fx-font-size: 15px; -fx-font-weight: bold; }

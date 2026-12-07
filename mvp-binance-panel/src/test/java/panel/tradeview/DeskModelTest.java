@@ -60,29 +60,28 @@ class DeskModelTest {
     @Test
     void metricsSupportReadyNaStaleAndUnavailableWithReasons() {
         List<DeskModel.Cell> none = DeskModel.metrics(DeskFixtures.noFeed(), Feed.NO_FEED, NOW);
-        assertEquals(List.of("Equity", "Daily PnL", "Exposure", "Drawdown", "Data age"), none.stream().map(DeskModel.Cell::title).toList());
+        assertEquals(List.of("Equity", "Daily PnL", "Exposure", "Drawdown"), none.stream().map(DeskModel.Cell::title).toList());
         assertEquals(CellState.NA, none.get(0).state());
         assertEquals("N/A", none.get(0).value());
         assertEquals("No account", none.get(0).reason());
         assertEquals("No positions", none.get(2).reason());
-        assertEquals(CellState.UNAVAILABLE, none.get(4).state());
-        assertEquals("—", none.get(4).value());
-        assertEquals("No feed", none.get(4).reason());
+        // a idade do dado saiu da faixa: continua em DeskModel.dataAge (painel de frescor e selo do feed)
+        assertEquals(CellState.UNAVAILABLE, DeskModel.dataAge(DeskFixtures.noFeed(), Feed.NO_FEED, NOW).state());
 
         TraderSnapshot acct = DeskFixtures.liveWithAccount(1);
         List<DeskModel.Cell> ready = DeskModel.metrics(acct, Feed.LIVE, NOW.plusSeconds(2));
         assertEquals(CellState.READY, ready.get(0).state());
         assertEquals("10,212.40", ready.get(0).value());
         assertEquals("+85.20", ready.get(1).value());
-        assertEquals(CellState.READY, ready.get(4).state());
-        assertEquals("2.0 s", ready.get(4).value());
+        assertEquals(CellState.READY, DeskModel.dataAge(acct, Feed.LIVE, NOW.plusSeconds(2)).state());
+        assertEquals("2.0 s", DeskModel.dataAge(acct, Feed.LIVE, NOW.plusSeconds(2)).value());
 
         acct.feed = "STALE";
         List<DeskModel.Cell> stale = DeskModel.metrics(acct, Feed.STALE, NOW.plusSeconds(95));
         assertEquals(CellState.STALE, stale.get(0).state());
         assertEquals("10,212.40", stale.get(0).value(), "stale keeps the last known number");
-        assertEquals(CellState.STALE, stale.get(4).state());
-        assertTrue(stale.get(4).reason().startsWith("Last update"));
+        assertEquals(CellState.STALE, DeskModel.dataAge(acct, Feed.STALE, NOW.plusSeconds(95)).state());
+        assertTrue(DeskModel.dataAge(acct, Feed.STALE, NOW.plusSeconds(95)).reason().startsWith("Last update"));
 
         acct.equity = null;
         assertEquals("Not reported", DeskModel.metrics(acct, Feed.LIVE, NOW).get(0).reason(), "an account exists but did not report");

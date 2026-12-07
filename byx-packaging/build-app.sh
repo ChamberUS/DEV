@@ -13,7 +13,7 @@ export JAVA_HOME="${JAVA_HOME:-$HOME/dev/tools/jdk-21.0.12.1+1/Contents/Home}"
 export PATH="$JAVA_HOME/bin:$HOME/dev/tools/apache-maven-3.9.9/bin:$PATH"
 OUT="$HERE/build"; ENT="$HERE/entitlements"; CANARY=0; PROFILE=""; CHAIN="production-disabled"
 while [[ $# -gt 0 ]]; do case "$1" in
-  --out) OUT="$2"; shift 2;;
+  --out) OUT="${2:A}"; shift 2;;                                        # absoluto: os passos mvn rodam em outras pastas
   --entitlements-dir) ENT="$2"; shift 2;;
   --with-canary-harness) CANARY=1; OUT="$HERE/build-canary"; shift;; # variante SÓ DE TESTE, em outro diretório
   --embedded-profile) PROFILE="${2:A}"; shift 2;;                     # perfil de DESENVOLVIMENTO do helper (provisioning/provision.sh)
@@ -53,6 +53,9 @@ cp "$PANEL_JAR" "$OUT/input/"
 # dependências do SERVIÇO: as do próprio projeto (fonte única; não depende do que o painel traz)
 ( cd "$ROOT/byx-local-service" && mvn -o -q dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory="$OUT/svc-input" )
 cp "$SERVICE_JAR" "$OUT/svc-input/"
+# trava: sem as dependências o app não abre (NoClassDefFoundError javafx) — nunca gerar um app incompleto em silêncio
+ls "$OUT"/input/javafx-graphics-*-mac.jar "$OUT"/input/jackson-databind-*.jar >/dev/null 2>&1 || { echo "BLOCKED: dependências do painel não foram copiadas para $OUT/input"; exit 8; }
+ls "$OUT"/svc-input/jackson-databind-*.jar >/dev/null 2>&1 || { echo "BLOCKED: dependências do serviço não foram copiadas para $OUT/svc-input"; exit 8; }
 if [[ $CANARY -eq 1 ]]; then
   ( cd "$ROOT/byx-local-service" && mvn -o -q test-compile )
   python3 "$HERE/package-qa-tests.py" "$ROOT/byx-local-service/target/test-classes" "$OUT/svc-input/byx-service-qa-fixtures.jar" --canary-only
@@ -152,6 +155,13 @@ unzip -qjo "$M2/org/xerial/sqlite-jdbc/3.46.1.0/sqlite-jdbc-3.46.1.0.jar" 'org/s
 for cfg in "$CONTENTS/app/"*.cfg; do add_opts "$cfg"; done
 plutil -remove NSMicrophoneUsageDescription "$CONTENTS/Info.plist"; plutil -replace LSMinimumSystemVersion -string 12.0 "$CONTENTS/Info.plist"
 
+echo "== 4b. ferramentas do Safe (fase 2d-1, rede de TESTE) dentro do helper do serviço: byx-safe-tool (Touch ID, simula e envia) e byx-qr-scan (câmera)"
+( cd "$ROOT/byx-mac-signer" && swift build -c release >/dev/null ) || { echo "BLOCKED: build das ferramentas do Safe"; exit 9; }
+for t in byx-safe-tool byx-qr-scan; do cp "$ROOT/byx-mac-signer/.build/release/$t" "$HC/MacOS/$t"; done
+CAM_TEXT="O BYX usa a câmera só para ler o QR da resposta do iPhone (BYX Signer). Nada é gravado."
+plutil -replace NSCameraUsageDescription -string "$CAM_TEXT" "$CONTENTS/Info.plist"
+plutil -replace NSCameraUsageDescription -string "$CAM_TEXT" "$HC/Info.plist"
+
 echo "== 5. perfil e direitos do helper (valores LIDOS do perfil; menor privilégio)"
 SVC_ENT="$ENT/service.entitlements"
 if [[ -n "$PROFILE" ]]; then
@@ -167,6 +177,8 @@ sign_libs() { # $1=raiz $2=prefixo do identificador; todo Mach-O exceto os execu
     [[ "$f" == "$1/Contents/MacOS/"* || "$f" == "$1/Contents/Helpers/"* ]] && continue
     file -b "$f" | grep -q "Mach-O" && sign --identifier "$2.lib.$(basename "$f")" "$f"
   done; }
+sign --identifier io.byx.byx-safe-tool -r "$(dr io.byx.byx-safe-tool)" "$HC/MacOS/byx-safe-tool"
+sign --identifier io.byx.byx-qr-scan -r "$(dr io.byx.byx-qr-scan)" --entitlements "$ENT/safe-tools.entitlements" "$HC/MacOS/byx-qr-scan"
 for h in "${HELPERS[@]}"; do
   H="$CONTENTS/Helpers/${h%%:*}.app"
   sign_libs "$H" "$BYX_SERVICE_ID"

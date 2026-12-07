@@ -125,7 +125,7 @@ class DeskMotionAndStyleTest {
             assertEquals("JetBrains Mono Medium", d.desk.book().askRows().getFirst().cell(0).getFont().getFamily());
             // a cor do texto principal vem do token text.primary
             assertEquals(javafx.scene.paint.Color.web("#EEF1F8"), value.getTextFill());
-            assertEquals(javafx.scene.paint.Color.web("#8791A8"), d.desk.metrics().cells().get(4).reason().getTextFill());
+            assertEquals(javafx.scene.paint.Color.web("#8791A8"), d.desk.metrics().cells().get(0).reason().getTextFill());
             // painel = surface bg1 (+ realce de 1 px no topo)
             var bg = d.desk.metrics().getBackground();
             assertEquals(javafx.scene.paint.Color.web("#121723"), bg.getFills().getLast().getFill());

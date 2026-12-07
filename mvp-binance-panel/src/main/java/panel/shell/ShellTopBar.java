@@ -31,6 +31,7 @@ public final class ShellTopBar extends HBox {
     public ShellTopBar(WorkspaceSwitcher switcher, String shortcutPrefix, panel.motion.MotionService motion) {
         this.switcher = switcher;
         getStyleClass().add("byx-topbar");
+        setViewOrder(-1); // the avatar's pop and "!!" marks may extend past the bar: paint the bar over the page content below it
         setAlignment(Pos.CENTER_LEFT);
         setMinHeight(56);
         setPrefHeight(56);

@@ -81,7 +81,7 @@ public final class AvatarVisualQa {
         sp.setTransform(Transform.scale(ZOOM, ZOOM));
         double bx = button.localToScene(0, 0).getX() - 6;
         double by = button.localToScene(0, 0).getY() - 6;
-        sp.setViewport(new javafx.geometry.Rectangle2D(bx * ZOOM, by * ZOOM, 48 * ZOOM, 48 * ZOOM)); // viewport is in transformed space
+        sp.setViewport(new javafx.geometry.Rectangle2D((bx - 8) * ZOOM, (by - 14) * ZOOM, 64 * ZOOM, 72 * ZOOM)); // viewport is in transformed space
         WritableImage img = root.snapshot(sp, null);
         names.add(name);
         images.add(img);
@@ -100,7 +100,16 @@ public final class AvatarVisualQa {
         avatar.setUserName("QA");
         stage.show();
         avatar.windowActiveForTest(true);
-        frames(3_000);
+        frames(2_500);
+        shot("startup-no-alert"); // nothing is shown by itself
+        button.fire(); // an explicit click on the mascot starts the one "!!!" sequence
+        long doneIntro = 0;
+        for (int m : new int[] {60, 260, 460, 900, 1700, 1900, 2100}) {
+            frames(m - doneIntro);
+            doneIntro = m;
+            shot("alert-" + m + "ms");
+        }
+        frames(1_000);
         shot("idle");
 
         // pointer in the four quadrants (the avatar sits at the scene centre)
@@ -125,24 +134,24 @@ public final class AvatarVisualQa {
         avatar.engine().setPressed(false);
         frames(300);
 
-        // click reaction (490 ms): sample the three phases
-        long t0 = clock.get();
-        avatar.engine().react(t0);
-        frames(70);
-        shot("reaction-60ms");
-        frames(110);
-        shot("reaction-180ms-hold");
-        frames(240);
-        shot("reaction-420ms-return");
-        frames(500);
-
+        // click: the mascot trembles, pops out of its circle and "!!" appears above the head while the menu is open
         javafx.beans.property.SimpleBooleanProperty menu = new javafx.beans.property.SimpleBooleanProperty();
         avatar.bindMenuOpen(menu);
+        long t0 = clock.get();
+        avatar.engine().react(t0);
         menu.set(true);
-        frames(1_000);
-        shot("menu-open-looks-at-menu");
+        int[] marks = {30, 60, 100, 160, 250, 400, 900, 1600};
+        long done = 0;
+        for (int m : marks) {
+            frames(m - done);
+            done = m;
+            shot("click-" + m + "ms");
+        }
         menu.set(false);
-        frames(1_500);
+        frames(120);
+        shot("close-120ms");
+        frames(900);
+        shot("closed");
 
         // loading (real operation token): rings enter after the 300 ms delay
         var tok = avatar.operations().begin("visual-qa");
@@ -189,7 +198,7 @@ public final class AvatarVisualQa {
         grid.setHgap(10);
         grid.setVgap(10);
         grid.setStyle("-fx-background-color: #05070B; -fx-padding: 16;");
-        int cols = 6;
+        int cols = 8;
         for (int i = 0; i < images.size(); i++) {
             ImageView v = new ImageView(images.get(i));
             Label l = new Label(names.get(i));

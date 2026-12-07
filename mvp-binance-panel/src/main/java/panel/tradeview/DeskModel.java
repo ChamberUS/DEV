@@ -119,8 +119,31 @@ public final class DeskModel {
         cells.add(account("Exposure", t.exposure == null ? null : Fmt.price(t.exposure),
                 t.account == null && t.positions == 0 ? "No positions" : "Not reported", stale));
         cells.add(account("Drawdown", t.drawdown == null ? null : Fmt.signed(t.drawdown, "%"), noAccount, stale));
-        cells.add(dataAge(t, feed, now));
-        return cells;
+        return cells; // a idade do dado mora no selo do feed (cabeçalho), não numa caixa própria
+    }
+
+    /**
+     * Sem conta real (células N/A), a faixa mostra o bot que o Desk acompanha (DEMO ou REAL), marcado como tal: patrimônio, P&L do dia,
+     * exposição e drawdown atual (com o máximo como razão). Com conta real, a conta manda.
+     */
+    public static List<Cell> withBot(List<Cell> cells, panel.model.BotLive b) {
+        if (b == null || cells.isEmpty() || cells.get(0).state() != CellState.NA) {
+            return cells;
+        }
+        String tag = b.name() + " · " + b.mode();
+        List<Cell> out = new ArrayList<>(cells);
+        out.set(0, botCell("Equity", Double.isFinite(b.equity()) ? Fmt.price(b.equity()) : null, tag));
+        out.set(1, botCell("Daily PnL", Double.isFinite(b.dayPnl()) ? Fmt.signed(b.dayPnl(), "") : null, "Today · " + b.mode()));
+        boolean open = !b.positions().isEmpty();
+        out.set(2, botCell("Exposure", open && Double.isFinite(b.exposure()) ? Fmt.price(b.exposure()) : Fmt.price(0.0),
+                open && b.equity() > 0 ? String.format(java.util.Locale.US, "%.1f%% of equity", b.exposure() / b.equity() * 100) : "No positions"));
+        out.set(3, botCell("Drawdown", Double.isFinite(b.drawdownPct()) ? (b.drawdownPct() > 0 ? Fmt.signed(-b.drawdownPct(), "%") : Fmt.signed(0.0, "%")) : null,
+                Double.isFinite(b.maxDrawdownPct()) ? "Max " + String.format(java.util.Locale.US, "%.2f%%", b.maxDrawdownPct()) : tag));
+        return out;
+    }
+
+    private static Cell botCell(String title, String value, String reason) {
+        return value == null ? new Cell(title, CellState.NA, Fmt.NA, reason) : new Cell(title, CellState.READY, value, reason);
     }
 
     private static Cell account(String title, String value, String missingReason, boolean stale) {

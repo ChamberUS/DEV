@@ -27,10 +27,10 @@ import panel.model.TraderSnapshot.MarketTrade;
  * Fora da thread FX; as notificações são coalescidas (no máximo 4 por segundo).
  */
 public final class MarketFeedClient implements AutoCloseable {
-    public static final int MAX_EVENT_FRAME = 16 * 1024;
+    public static final int MAX_EVENT_FRAME = 160 * 1024;
     public static final int MAX_BOOK_LEVELS = 20;
     public static final int MAX_TRADES = 50;
-    public static final int MAX_CANDLES = 120;
+    public static final int MAX_CANDLES = 1000;
     static final long HANDSHAKE_MS = 3_000;
     static final long SILENCE_MS = 6_000;
     static final long NOTIFY_MS = 250;
@@ -369,7 +369,7 @@ public final class MarketFeedClient implements AutoCloseable {
         if (r.get(0).asLong() <= 0 || h < l || h < Math.max(o, c) || l > Math.min(o, c) || v < 0 || Double.isNaN(v) || Double.isInfinite(v)) {
             throw violation();
         }
-        return new Candle(o, h, l, c, r.get(0).asLong());
+        return new Candle(o, h, l, c, r.get(0).asLong(), v);
     }
 
     private static List<Level> levels(JsonNode a, boolean bids) throws LocalServiceClient.Fail {

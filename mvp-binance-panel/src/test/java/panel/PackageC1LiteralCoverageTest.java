@@ -15,7 +15,8 @@ class PackageC1LiteralCoverageTest {
         Map.entry("Adaptive Trader","Engine proper name"),Map.entry("dataset_id","Backend schema field"),Map.entry("created_at","Backend schema field"),Map.entry("session_count","Backend schema field"),Map.entry("anchor_count","Backend schema field"),
         Map.entry("pid ","Process identifier"),Map.entry("VALIDATION / FINAL_HOLDOUT","Sealed partition identifiers"),Map.entry("= — ubyx","Exact base denomination"),
         Map.entry("BYX-MVP","Product name"),Map.entry("BY BUYNNEX","Approved brand attribution"),Map.entry("© [YEAR] Buynnex. [OWNERSHIP_PLACEHOLDER]","Versioned legal placeholder"),
-        Map.entry("MVP Binance","Historical product proper name"),Map.entry("you@example.com","Email input example"),Map.entry("+55 11 90000-0000","Phone input example")
+        Map.entry("MVP Binance","Historical product proper name"),Map.entry("you@example.com","Email input example"),Map.entry("+55 11 90000-0000","Phone input example"),
+        Map.entry("US$ ","Currency symbol prefix"),Map.entry("Safe ","Safe smart-account product name"),Map.entry("DEMO","Bot account mode identifier"),Map.entry("REAL","Bot account mode identifier"),Map.entry("ATR (14)","Indicator name and period"),Map.entry("OFI 3s","Order-flow imbalance indicator and window"),Map.entry("BYX Pilot","Bot product name")
     );
     private static final Pattern LEXER=Pattern.compile("\"(?:[^\"\\\\]|\\\\.)*\"|//[^\\n]*|/\\*[\\s\\S]*?\\*/");
     private static final Pattern UI=Pattern.compile("(?:new\\s+(?:Label|Button|ByxButton|ByxToggle|ToggleButton|Tooltip|ByxRegion|TableColumn(?:<[^>]*>)?)|(?:Fx|Ui|Kit|ByxBadge|ByxField)\\.(?:label|muted|dim|header|panel|setting|row|kv|button|link|badge|of|text|password)|(?:setAccessibleText|setAccessibleHelp|setPromptText|setText))\\s*\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");

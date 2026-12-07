@@ -506,6 +506,150 @@ public final class AuthService {
         return Result.of(Code.OK);
     }
 
+    // ---- redefinição de senha por e-mail (sem sessão) ------------------------------------------------------------------------------
+
+    /**
+     * Estágio 1 da redefinição: o usuário informa usuário OU e-mail. Se existir conta habilitada com e-mail, o serviço gera um código de 6 dígitos
+     * (mesmas regras de OTP: validade absoluta de 5 min, tentativas, reenvios e intervalo limitados), vincula ao PEER e envia por e-mail (Resend) com o
+     * nome de usuário. A resposta é a MESMA para conta inexistente (desafio aleatório que nunca confere): não revela quais contas existem.
+     */
+    public Result beginPasswordReset(long peerKey, String identifier) {
+        String name = AuthorityAdmin.normalize(identifier);
+        if (!second.emailConfigured()) {
+            return Result.of(Code.SECOND_FACTOR_NOT_CONFIGURED);
+        }
+        for (String key : new String[] {"pwreset:" + name, "pwreset-peer:" + peerKey}) {
+            Optional<java.time.Duration> blocked = limiter.blockedFor("pwreset", key);
+            if (blocked.isPresent()) {
+                return new Result(Code.RATE_LIMITED, Map.of("retryAfterSec", blocked.get().toSeconds() + 1));
+            }
+        }
+        AuthorityState st;
+        try {
+            st = authority.current();
+        } catch (AuthorityException e) {
+            failClosed();
+            return Result.of(Code.AUTHORITY_UNAVAILABLE);
+        }
+        Optional<Account> found = name.matches("[a-z0-9._@+-]{1,254}") ? st.byIdentifier(name) : Optional.empty();
+        String resetKey = "reset:" + peerKey;
+        long now = clock.millis();
+        Map<String, Object> generic = Map.of("expiresInSec", AuthLimits.OTP_TTL.toSeconds(), "resendAfterSec", AuthLimits.OTP_RESEND_COOLDOWN.toSeconds());
+        if (found.isEmpty() || !found.get().enabled() || found.get().email() == null || found.get().email().isBlank()) {
+            limiter.recordFailure("pwreset", "pwreset-peer:" + peerKey); // tentativas com identificadores inexistentes contam por peer
+            otp.cancelSession(resetKey);
+            audit.record("PASSWORD_RESET_REQUESTED", "-");
+            Map<String, Object> d = new LinkedHashMap<>(generic);
+            d.put("challenge", randomChallengeId());
+            return new Result(Code.OK, d);
+        }
+        Account a = found.get();
+        OtpChallenges.Issued issued;
+        try {
+            if (otp.accountOf(resetKey).filter(id -> !id.equals(a.id())).isPresent()) {
+                otp.cancelSession(resetKey); // outro identificador neste peer: começa um desafio novo
+            }
+            issued = otp.issue(resetKey, a.id());
+        } catch (OtpChallenges.Cooldown c) {
+            return new Result("TOO_MANY_SENDS".equals(c.getMessage()) ? Code.TOO_MANY_SENDS : Code.COOLDOWN, Map.of("retryAfterSec", c.retryAfterMs / 1000 + 1));
+        }
+        try {
+            second.deliverPasswordReset(a, issued.code());
+        } catch (SecondFactorProvider.DeliveryException e) {
+            otp.cancelSession(resetKey);
+            audit.record("PASSWORD_RESET_DELIVERY_FAILED", a.id());
+            return Result.of(Code.DENIED);
+        } finally {
+            Arrays.fill(issued.code(), '\0');
+        }
+        audit.record("PASSWORD_RESET_REQUESTED", a.id());
+        Map<String, Object> d = new LinkedHashMap<>(generic);
+        d.put("challenge", issued.challengeId());
+        d.put("expiresInSec", Math.max(0, (issued.expiresAtMs() - now) / 1000));
+        return new Result(Code.OK, d);
+    }
+
+    /**
+     * Estágio 2: código do e-mail + nova senha. Sucesso: senha trocada (sobe credentialVersion, limpa a troca obrigatória), TODAS as sessões da conta
+     * revogadas e desafios cancelados. Código errado, expirado, de outro peer ou inexistente: mesmas respostas do segundo fator.
+     */
+    public Result completePasswordReset(long peerKey, String challengeId, String code, char[] next) {
+        try {
+            String resetKey = "reset:" + peerKey;
+            Optional<java.time.Duration> blocked = limiter.blockedFor("pwreset", "pwreset-verify:" + peerKey);
+            if (blocked.isPresent()) {
+                return new Result(Code.RATE_LIMITED, Map.of("retryAfterSec", blocked.get().toSeconds() + 1));
+            }
+            if (next == null || containsNul(next) || next.length < AuthLimits.PASSWORD_MIN_CHARS || new String(next).getBytes(StandardCharsets.UTF_8).length > AuthLimits.PASSWORD_MAX_BYTES) {
+                return Result.of(Code.WEAK_PASSWORD); // o desafio continua válido: o usuário corrige a senha e reenvia
+            }
+            Optional<String> accountId = otp.accountOf(resetKey);
+            if (accountId.isEmpty()) {
+                limiter.recordFailure("pwreset", "pwreset-verify:" + peerKey);
+                return Result.of(Code.CHALLENGE_INVALID);
+            }
+            String id = accountId.get();
+            switch (otp.verify(resetKey, id, challengeId, code)) {
+                case OK -> {
+                }
+                case EXPIRED -> {
+                    audit.record("PASSWORD_RESET_EXPIRED", id);
+                    return Result.of(Code.CHALLENGE_EXPIRED);
+                }
+                case TOO_MANY_ATTEMPTS -> {
+                    limiter.recordFailure("pwreset", "pwreset-verify:" + peerKey);
+                    return Result.of(Code.TOO_MANY_ATTEMPTS);
+                }
+                default -> {
+                    limiter.recordFailure("pwreset", "pwreset-verify:" + peerKey);
+                    audit.record("PASSWORD_RESET_FAILED", id);
+                    return Result.of(Code.CHALLENGE_INVALID);
+                }
+            }
+            Account a;
+            try {
+                a = authority.current().byId(id).orElse(null);
+            } catch (AuthorityException e) {
+                failClosed();
+                return Result.of(Code.AUTHORITY_UNAVAILABLE);
+            }
+            if (a == null || !a.enabled()) {
+                return Result.of(Code.CHALLENGE_INVALID);
+            }
+            if (passwords.verify(next, a.passwordHash())) {
+                return Result.of(Code.WEAK_PASSWORD); // igual à senha atual
+            }
+            try {
+                admin.changePassword(id, next);
+            } catch (AuthorityException e) {
+                if ("frozen".equals(e.code)) {
+                    audit.record("PASSWORD_RESET_FROZEN", id);
+                    return Result.of(Code.FROZEN);
+                }
+                failClosed();
+                return Result.of(Code.AUTHORITY_UNAVAILABLE);
+            } catch (RuntimeException e) {
+                failClosed();
+                return Result.of(Code.AUTHORITY_UNAVAILABLE);
+            }
+            limiter.recordSuccess("pwreset", "pwreset-verify:" + peerKey);
+            otp.cancelAccount(id);
+            int revoked = sessions.revokeAllFor(id, null);
+            audit.record("PASSWORD_RESET_OK", id);
+            return new Result(Code.OK, Map.of("sessionsRevoked", revoked));
+        } finally {
+            if (next != null) {
+                Arrays.fill(next, '\0');
+            }
+        }
+    }
+
+    private static String randomChallengeId() {
+        byte[] raw = new byte[16];
+        new java.security.SecureRandom().nextBytes(raw);
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    }
+
     /**
      * Troca de senha. Política: exige sessão válida E a senha atual; sobe a credentialVersion; invalida a elevação e o segundo fator recente da sessão
      * atual, cancela desafios OTP da conta e REVOGA todas as OUTRAS sessões. A sessão atual (comum) PERMANECE, mas precisará refazer o segundo fator

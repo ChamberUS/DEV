@@ -44,6 +44,16 @@ public interface AuthorityGateway {
 
     Reply logout();
 
+    /** Redefinição de senha por e-mail (sem sessão): o serviço envia usuário + código ao e-mail da conta. Dublês: indisponível. */
+    default Reply beginPasswordReset(String identifier) {
+        return new Reply(false, "FEATURE_DISABLED", null);
+    }
+
+    /** Conclui a redefinição com o código do e-mail e a nova senha (zerada pelo chamador). */
+    default Reply completePasswordReset(String challenge, String code, char[] next) {
+        return new Reply(false, "FEATURE_DISABLED", null);
+    }
+
     /** Garante que o serviço local esteja rodando (inicia o do próprio bundle se preciso). Dublês de teste devolvem false. */
     default boolean ensureService() {
         return false;
@@ -76,6 +86,31 @@ public interface AuthorityGateway {
 
     default Reply txCancel(String operation) {
         return new Reply(false, "TX_DISABLED", null);
+    }
+
+    /** Bot (BYX Pilot): op ∈ bot.status/start/stop/flatten/reset; mode ∈ DEMO/REAL. Sem serviço: FEATURE_DISABLED. */
+    default Reply bot(String op, String mode) {
+        return new Reply(false, "FEATURE_DISABLED", null);
+    }
+
+    /** Conta REAL do bot: bot.realConnect / realDisconnect / realArm / realKill e bot.status|stop com mode REAL (campos em pares nome, valor). */
+    default Reply botCall(String op, String... fields) {
+        return new Reply(false, "FEATURE_DISABLED", null);
+    }
+
+    /** Livro-razão (fase 1, só leitura): ledger.status/history/refresh/watchAdd/watchRemove. */
+    default Reply ledgerCall(String op, String... fields) {
+        return new Reply(false, "FEATURE_DISABLED", null);
+    }
+
+    /** Safe 2 de 3 (fase 2d-1, rede de teste): safe.status/send/scan/swapIphone/cancel. */
+    default Reply safeCall(String op, String... fields) {
+        return new Reply(false, "FEATURE_DISABLED", null);
+    }
+
+    /** Carteira do bot na DEX (fase 4a, rede de teste): dex.status/create/wrap/trade/setReturn/returnAll. */
+    default Reply dexCall(String op, String... fields) {
+        return new Reply(false, "FEATURE_DISABLED", null);
     }
 
     default Reply walletList() { return new Reply(true, "OK", new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel.wallet.WalletView.disabled())); }

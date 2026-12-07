@@ -1,5 +1,6 @@
 package panel;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,12 +33,14 @@ class StartupGuardTest {
         assertFalse(app.contains("scientificCapture.observe"), "the FX thread never triggers a status read");
     }
 
+    /** The backdrop used a 2.5 fps scheduled clock (visible stutter). It now has ONE AnimationTimer, throttled to ~30 fps and stopped when hidden/unfocused. */
     @Test
-    void theLoginBackdropHasNoAnimationTimerOrTimelineLoop() throws IOException {
+    void theLoginBackdropHasExactlyOneThrottledAnimationTimerAndNoTimelineLoop() throws IOException {
         String s = src("authview/BrandPanel.java");
-        assertFalse(s.contains("AnimationTimer"), "the 60 Hz pulse loop is gone");
-        assertFalse(s.contains("new Timeline"), "no JavaFX animation clock keeps the pulse loop alive");
-        assertTrue(s.contains("ScheduledExecutorService"), "a low-frequency clock drives the decoration");
+        assertEquals(1, s.split("new javafx.animation.AnimationTimer", -1).length - 1, "one pulse driver");
+        assertFalse(s.contains("new Timeline"), "no extra JavaFX animation clock");
+        assertTrue(s.contains("SCENE_STEP_MS"), "the pulse is throttled");
+        assertTrue(s.contains("driver.stop()"), "and stopped when the decoration must pause");
     }
 
     @Test

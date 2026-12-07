@@ -27,10 +27,10 @@ public final class Protocol {
      */
     public static final Set<String> CHAIN_OPERATIONS = Set.of("byx.status", "byx.denomMetadata", "byx.supply");
     /**
-     * Teto dos quadros de EVENTO de mercado enviados pelo serviço depois de market.subscribe (candles 120 × ~60 B é o maior payload, ~8 KiB).
+     * Teto dos quadros de EVENTO de mercado enviados pelo serviço depois de market.subscribe (candles 1000 × até ~120 B é o maior payload, < 128 KiB).
      * Vale só para servidor→cliente em conexão assinada; pedidos, respostas e handshake continuam em {@link #MAX_FRAME}.
      */
-    public static final int MAX_MARKET_FRAME = 16 * 1024;
+    public static final int MAX_MARKET_FRAME = 160 * 1024;
     public static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     public static final Pattern NONCE = Pattern.compile("[A-Za-z0-9_-]{22,64}"); // base64url de 16 a 48 bytes
     public static final Pattern PROOF = Pattern.compile("[A-Za-z0-9_-]{43}"); // base64url de HMAC-SHA256 (32 bytes)

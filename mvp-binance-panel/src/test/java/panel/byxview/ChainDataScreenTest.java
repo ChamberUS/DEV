@@ -324,7 +324,7 @@ class ChainDataScreenTest {
     @Test
     void chainDataIsInTheBYXRailRightAfterNetworkAndOpensTheExistingRoute() {
         List<String> ids = panel.shell.ShellRoutes.rail(panel.shell.ShellContext.BYX).stream().map(x -> x.id()).toList();
-        assertEquals(List.of("t-byx", "t-chain-data", "t-wallet", "t-benefits", "t-treasury"), ids);
+        assertEquals(List.of("t-byx", "t-chain-data", "t-wallet", "t-benefits", "t-treasury", "t-ledger", "t-safe"), ids); // livro-razão (fase 1) e custódia Safe (fase 2d) no fim do rail BYX
         assertEquals("Chain data", panel.shell.ShellRoutes.require("t-chain-data").title());
     }
 

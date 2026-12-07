@@ -40,14 +40,16 @@ class DeskGuardTest {
                 }
                 // os únicos controles são navegação: timeframe, abas de contexto, abas do blotter
                 List<String> allowed = List.of("1m", "5m", "15m", "1h", "4h", "Market", "Bot", "Risk", "Positions 1", "Orders 1",
-                        "Trades", "Signals", "Activity");
+                        "Trades", "Signals", "Activity", "−", "+", "Latest");
                 for (ButtonBase b : DeskNodes.all(d.desk, ButtonBase.class)) {
                     assertTrue(allowed.contains(b.getText()), "unexpected control: " + b.getText());
                 }
-                // o único timeframe real é 1m: os demais ficam desabilitados com motivo
+                // 1m vem do feed; 5m e 15m são montados a partir dele; 1h/4h ficam desabilitados com motivo
                 var tf = d.desk.header().timeframe().buttons();
-                assertFalse(tf.get(0).isDisabled());
-                for (int i = 1; i < tf.size(); i++) {
+                for (int i = 0; i < 3; i++) {
+                    assertFalse(tf.get(i).isDisabled(), tf.get(i).getText());
+                }
+                for (int i = 3; i < tf.size(); i++) {
                     assertTrue(tf.get(i).isDisabled(), tf.get(i).getText());
                     assertTrue(tf.get(i).getTooltip().getText().contains("1m"));
                 }
@@ -75,7 +77,7 @@ class DeskGuardTest {
             assertEquals("DISABLED", t.trading);
             assertEquals("RESEARCH", t.mode);
             assertEquals(before, DeskModel.fingerprint(t), "the snapshot is exactly what it was");
-            assertEquals("LIVE OFF", ((Labeled) d.desk.lookup("#desk-live-badge")).getText());
+            assertEquals("Real trading off", ((Labeled) d.desk.lookup("#desk-live-badge")).getText());
             assertEquals("Off", d.desk.botRows().liveRow().valueLabel().getText());
             d.close();
         });
@@ -92,7 +94,7 @@ class DeskGuardTest {
                     assertFalse(b.getText().toLowerCase().contains("live"), b.getText());
                 }
             }
-            assertEquals("LIVE ENABLED", ((Labeled) d.desk.lookup("#desk-live-badge")).getText());
+            assertEquals("Real trading enabled", ((Labeled) d.desk.lookup("#desk-live-badge")).getText());
             d.close();
         });
     }

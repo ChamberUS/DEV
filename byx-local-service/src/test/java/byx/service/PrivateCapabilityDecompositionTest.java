@@ -281,15 +281,23 @@ class PrivateCapabilityDecompositionTest {
                 while (m.find()) hostsMentioned.add(m.group(1) != null ? m.group(1) : m.group(2));
             }
         }
-        assertEquals(Set.of("fstream.binance.com", "api.resend.com", "verify.twilio.com", "fapi.binance.com", "api.binance.com"),
+        // + os três nós públicos SÓ LEITURA do livro-razão (fase 1 aprovada pelo dono em 2026-12-05), presos em ledger/EvmNet e nos métodos de EvmRpc
+        assertEquals(Set.of("fstream.binance.com", "api.resend.com", "verify.twilio.com", "fapi.binance.com", "api.binance.com",
+                "ethereum-rpc.publicnode.com", "arb1.arbitrum.io", "mainnet.base.org",
+                // + o nó da REDE DE TESTE da carteira do bot na DEX (fase 4a aprovada pelo dono em 2026-12-06), preso em dextrade/DexNet e nos métodos de DexRpc
+                // (a rede REAL da fase 4b-1, aprovada pelo dono em 2026-12-06, usa o mesmo arb1.arbitrum.io do livro-razão: nenhum host novo)
+                "sepolia-rollup.arbitrum.io"),
                 hostsMentioned.stream().map(h -> h.replaceAll("^\" ?", "")).collect(java.util.stream.Collectors.toSet()),
-                "public market hosts, the two auth providers and the (unused) future read-only account allowlist: nothing else");
+                "public market hosts, the two auth providers, the (unused) future read-only account allowlist and the ledger's read-only nodes: nothing else");
         // o caminho "/fapi/v3/*" privado só existe como entrada da allowlist (enum), nunca em código de rede
         try (var files = Files.walk(Path.of("src/main/java"))) {
             for (Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 String text = Files.readString(f);
                 if (text.contains("/fapi/v3/") || text.contains("apiRestrictions")) {
-                    assertEquals("account/BinanceReadEndpoint.java", Path.of("src/main/java/byx/service").relativize(f).toString().replace('\\', '/'));
+                    // segunda exceção, aprovada pelo dono em 2026-12-05: o cliente Spot do bot REAL lê as permissões da chave
+                    // (confirma saques desligados); as rotas dele ficam presas no teste abaixo
+                    assertTrue(Set.of("account/BinanceReadEndpoint.java", "trade/BinanceSpot.java")
+                            .contains(Path.of("src/main/java/byx/service").relativize(f).toString().replace('\\', '/')), f.toString());
                 }
             }
         }
@@ -321,5 +329,57 @@ class PrivateCapabilityDecompositionTest {
         assertTrue(gate.contains("PRIVATE_CAPABILITIES_ALLOWED = false;"));
         String stripped = gate.replaceAll("(?s)/\\*.*?\\*/", "");
         assertFalse(stripped.contains("getenv") || stripped.contains("getProperty") || stripped.contains("getBoolean"), "no runtime switch");
+    }
+
+    @Test
+    void theLedgerIsReadOnly() throws Exception {
+        // fase 1 do livro-razão: só leitura de saldo; nenhum envio, assinatura, chave ou frase de recuperação no pacote
+        assertEquals(Set.of("eth_chainId", "eth_getBalance", "eth_call"), byx.service.ledger.EvmRpc.METHODS);
+        assertEquals("0x70a08231", byx.service.ledger.EvmRpc.BALANCE_OF, "eth_call only reads balanceOf");
+        try (var files = Files.walk(Path.of("src/main/java/byx/service/ledger"))) {
+            for (Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String text = Files.readString(f).replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "");
+                for (String banned : List.of("sendRawTransaction", "sendTransaction", "eth_sign", "personal_", "privateKey", "mnemonic", "seed", "SecretStore", "Keychain",
+                        "byx.service.signer", "byx.service.tx", "byx.service.trade")) {
+                    assertFalse(text.contains(banned), f + " must not contain " + banned);
+                }
+            }
+        }
+    }
+
+    @Test
+    void theDexQuoteIsReadOnly() throws Exception {
+        // fase 3: o DEMO só COTA na Uniswap/Arbitrum (eth_call ao QuoterV2); nada é assinado, aprovado ou enviado
+        assertEquals(Set.of("eth_chainId", "eth_gasPrice", "eth_call"), byx.service.dex.ArbitrumQuoter.METHODS);
+        assertEquals("0x61ffe014ba17989e743c5f6cb21bf9697530b21e", byx.service.dex.ArbitrumQuoter.QUOTER);
+        assertEquals("0xc6a5026a", byx.service.dex.ArbitrumQuoter.QUOTE_SELECTOR, "quoteExactInputSingle");
+        // + quoteExactInput(bytes,uint256) para o DEMO multimoedas (2026-12-06): também só eth_call
+        assertEquals("0xcdca1753", byx.service.dex.ArbitrumQuoter.QUOTE_PATH_SELECTOR, "quoteExactInput");
+        for (Path f : List.of(Path.of("src/main/java/byx/service/dex/ArbitrumQuoter.java"), Path.of("src/main/java/byx/service/bot/DexVenue.java"),
+                Path.of("src/main/java/byx/service/bot/MultiDemo.java"))) {
+            String text = Files.readString(f).replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "");
+            for (String banned : List.of("sendRawTransaction", "sendTransaction", "eth_sign", "personal_", "privateKey", "mnemonic", "seed", "SecretStore", "Keychain",
+                    "approve", "byx.service.signer", "byx.service.tx", "byx.service.trade")) {
+                assertFalse(text.contains(banned), f + " must not contain " + banned);
+            }
+        }
+        try (var files = Files.walk(Path.of("src/main/java/byx/service/dex"))) {
+            assertEquals(List.of("ArbitrumQuoter.java"), files.filter(p -> p.toString().endsWith(".java")).map(p -> p.getFileName().toString()).toList());
+        }
+    }
+
+    @Test
+    void theRealBotSpotClientIsPinnedToItsSevenRoutesOnSpotOnly() throws Exception {
+        // a única porta para a conta Binance com dinheiro real: Spot, ETHUSDT, sem saque, transferência, margem ou futuros
+        assertEquals(Set.of("GET /api/v3/time", "GET /api/v3/exchangeInfo", "GET /api/v3/account", "GET /sapi/v1/account/apiRestrictions",
+                "POST /api/v3/order", "DELETE /api/v3/order", "GET /api/v3/order"), byx.service.trade.BinanceSpot.ROUTES);
+        assertEquals("api.binance.com", byx.service.trade.BinanceSpot.HOST);
+        assertEquals("ETHUSDT", byx.service.trade.BinanceSpot.SYMBOL);
+        // só o código conta (o comentário da classe diz justamente que não há rota de saque/transferência)
+        String text = Files.readString(Path.of("src/main/java/byx/service/trade/BinanceSpot.java"))
+                .replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\\n]*", "").toLowerCase();
+        for (String banned : List.of("withdraw", "/sapi/v1/capital", "/sapi/v1/asset/transfer", "/sapi/v1/margin", "/fapi/", "/dapi/", "transfer")) {
+            assertFalse(text.contains(banned), "the Spot client must not mention " + banned);
+        }
     }
 }

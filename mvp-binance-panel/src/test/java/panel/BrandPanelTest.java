@@ -62,17 +62,19 @@ class BrandPanelTest {
         FxSupport.fx(() -> { f[0].close(); return null; });
     }
 
+    /** The login background used to step at 2.5 frames/s (visible stutter); it now runs fluidly (~30/s) but still not at display rate. */
     @Test
-    void fullRunsAtLowRateNotAtDisplayRate() throws Exception {
+    void fullRunsFluidlyAtAboutThirtyFramesPerSecond() throws Exception {
         Fixture[] f = new Fixture[1];
         FxSupport.fx(() -> { f[0] = new Fixture(MotionPreference.FULL); return null; });
+        Thread.sleep(500);
         int a = FxSupport.fx(() -> { return f[0].layout.brand().frames(); });
         Thread.sleep(2000);
         int b = FxSupport.fx(() -> { return f[0].layout.brand().frames(); });
         FxSupport.fx(() -> { f[0].close(); return null; });
         int perSecond = (b - a) / 2;
-        assertTrue(perSecond >= 1, "FULL anima (>= 1 quadro/s), foi " + perSecond);
-        assertTrue(perSecond <= 6, "FULL fica longe de 30/60 quadros/s, foi " + perSecond);
+        assertTrue(perSecond >= 20, "FULL anima de forma fluida (>= 20 quadros/s), foi " + perSecond);
+        assertTrue(perSecond <= 65, "FULL não passa da taxa da tela, foi " + perSecond);
     }
 
     @Test

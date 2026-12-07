@@ -180,7 +180,7 @@ final class FakeMarketService implements AutoCloseable {
                 Thread.sleep(150);
             }
             case OVERSIZE_EVENT -> {
-                out.write(new byte[] {0, 0, 0x50, 0}); // 20 KiB declarados (> teto de 16 KiB)
+                out.write(new byte[] {0, 0x03, 0, 0}); // 192 KiB declarados (> teto de 160 KiB)
                 out.flush();
                 Thread.sleep(300);
             }

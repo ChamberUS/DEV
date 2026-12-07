@@ -23,6 +23,19 @@ public interface SecondFactorProvider {
         deliver(a.id(), code);
     }
 
+    /** Verdadeiro se o e-mail (Resend) pode ser usado: remetente configurado e chave presente no cofre. Base da redefinição de senha. */
+    default boolean emailConfigured() {
+        return false;
+    }
+
+    /**
+     * Redefinição de senha: envia ao e-mail da conta o usuário e um código de 6 dígitos gerado pelo serviço. O código nunca volta por IPC.
+     * Padrão: indisponível (dublês e produção sem segredos).
+     */
+    default void deliverPasswordReset(Account a, char[] code) throws DeliveryException {
+        throw new DeliveryException();
+    }
+
     /** Verdadeiro se, depois do e-mail, o SMS também é obrigatório para concluir o segundo fator. */
     default boolean smsRequired() {
         return false;

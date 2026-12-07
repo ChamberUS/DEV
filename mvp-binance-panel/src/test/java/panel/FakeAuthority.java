@@ -38,6 +38,14 @@ public final class FakeAuthority implements AuthorityGateway {
     public volatile int elevationCalls;
     /** Só teste: sobrescreve as flags de contato verificado que o serviço real apresenta (null = padrão do dublê). */
     public volatile Boolean emailVerifiedOverride;
+    /** Só teste: respostas do livro-razão (null = FEATURE_DISABLED, como o padrão da interface). */
+    public volatile java.util.function.BiFunction<String, String[], Reply> ledger;
+
+    @Override
+    public Reply ledgerCall(String op, String... fields) {
+        var l = ledger;
+        return l == null ? new Reply(false, "FEATURE_DISABLED", null) : l.apply(op, fields);
+    }
     public volatile Boolean phoneVerifiedOverride;
     /** Só teste: roda na thread que chamou adminElevation, ANTES da decisão (permite intercalar eventos de forma determinística). */
     public volatile Runnable beforeElevation;

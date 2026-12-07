@@ -215,6 +215,10 @@ public final class Kit {
     public static HBox setting(String title, String description, Node control) {
         VBox copy = new VBox(2, Fx.label(title, "byx-section-title-sm"), muted(description));
         HBox.setHgrow(copy, Priority.ALWAYS);
+        copy.setMinWidth(0); // long (translated) descriptions wrap inside their column instead of pushing the control over the text
+        if (control instanceof javafx.scene.layout.Region r) {
+            r.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE); // and the control keeps its own width
+        }
         HBox row = new HBox(16, copy, control);
         row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("byx-desk-row");

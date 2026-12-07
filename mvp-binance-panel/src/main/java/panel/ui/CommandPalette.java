@@ -33,6 +33,9 @@ public final class CommandPalette {
         result.add(new Command("t-wallet", "Open Wallet", ""));
         result.add(new Command("t-benefits", "Open Benefits", ""));
         result.add(new Command("t-treasury", "Open Treasury", ""));
+        result.add(new Command("t-ledger", "Open Ledger", ""));
+        result.add(new Command("t-safe", "Open Safe", ""));
+        result.add(new Command("t-dex", "Open DEX wallet", ""));
         result.add(new Command("t-chain-data", "Open BYX Chain data", ""));
         if (qa) {
             result.add(new Command("t-mascot-gallery", "Open Mascot gallery (QA)", ""));

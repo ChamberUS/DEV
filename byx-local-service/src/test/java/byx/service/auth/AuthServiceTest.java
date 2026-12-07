@@ -121,14 +121,14 @@ class AuthServiceTest {
         f.clock.advance(AuthLimits.IDLE_TIMEOUT.plusSeconds(1));
         assertEquals(Code.AUTH_REQUIRED, f.auth.sessionStatus(PEER_A, t1).code(), "idle timeout");
         String t2 = AuthFixture.token(f.loginUser(PEER_A));
-        for (int i = 0; i < 40; i++) { // atividade constante a cada 14 min não vence o prazo ABSOLUTO
-            f.clock.advance(Duration.ofMinutes(14));
+        for (int i = 0; i < 100; i++) { // atividade constante a cada hora não vence o prazo ABSOLUTO (3 dias)
+            f.clock.advance(Duration.ofHours(1));
             if (f.auth.sessionStatus(PEER_A, t2).code() != Code.OK) {
                 break;
             }
         }
         assertEquals(Code.AUTH_REQUIRED, f.auth.sessionStatus(PEER_A, t2).code(), "absolute timeout");
-        assertTrue(AuthLimits.ABSOLUTE_TIMEOUT.compareTo(Duration.ofHours(24)) <= 0 && AuthLimits.IDLE_TIMEOUT.compareTo(Duration.ofHours(1)) <= 0 && AuthLimits.ADMIN_ELEVATION_TIMEOUT.compareTo(Duration.ofMinutes(15)) <= 0, "no eternal sessions");
+        assertTrue(AuthLimits.ABSOLUTE_TIMEOUT.compareTo(Duration.ofDays(3)) <= 0 && AuthLimits.IDLE_TIMEOUT.compareTo(Duration.ofDays(3)) <= 0 && AuthLimits.ADMIN_ELEVATION_TIMEOUT.compareTo(Duration.ofMinutes(15)) <= 0, "no eternal sessions");
     }
 
     @Test
@@ -424,5 +424,72 @@ class AuthServiceTest {
         assertFalse(all.toLowerCase().contains("ghost_user") || all.contains("admin_user"), "no typed username in the audit (opaque account ids only)");
         assertEquals("Account[" + f.adminId + "]", f.store.current().byId(f.adminId).orElseThrow().toString());
         assertEquals("AnchorData[redacted]", f.anchor.read().orElseThrow().toString());
+    }
+
+    // ---- redefinição de senha por e-mail -------------------------------------------------------------------------------------------
+
+    private String mailUser(String name, String email, String pw) throws Exception {
+        String id = "c".repeat(31) + name.length();
+        f.admin.importAccount(new Account(id, name, Role.ADMIN, true, 1, AuthFixture.PW.hash(pw.toCharArray()), 1, 0, email, null, false, false, false, 0));
+        return id;
+    }
+
+    @Test
+    void passwordResetByEmailWorksWithUsernameOrEmailAndRevokesSessions() throws Exception {
+        String id = mailUser("mailadmin", "owner@example.test", "old-password-123");
+        String t = AuthFixture.token(f.auth.login(PEER_A, "mailadmin", "old-password-123".toCharArray()));
+        var begin = f.auth.beginPasswordReset(PEER_B, "OWNER@example.test");
+        assertEquals(Code.OK, begin.code());
+        assertEquals(List.of("owner@example.test"), f.second.resetTo, "sent only to the account email");
+        String ch = (String) begin.data().get("challenge");
+        String code = f.second.resetCodes.get(id);
+        assertEquals(Code.WEAK_PASSWORD, f.auth.completePasswordReset(PEER_B, ch, code, "short".toCharArray()).code());
+        assertEquals(Code.CHALLENGE_INVALID, f.auth.completePasswordReset(PEER_A, ch, code, "a-brand-new-pass-1".toCharArray()).code(), "bound to the requesting peer");
+        assertEquals(Code.OK, f.auth.completePasswordReset(PEER_B, ch, code, "a-brand-new-pass-1".toCharArray()).code());
+        assertEquals(Code.AUTH_REQUIRED, f.auth.sessionStatus(PEER_A, t).code(), "every session of the account is revoked");
+        assertEquals(Code.CHALLENGE_INVALID, f.auth.completePasswordReset(PEER_B, ch, code, "another-new-pass-2".toCharArray()).code(), "single use");
+        assertEquals(Code.INVALID_CREDENTIALS, f.auth.login(PEER_A, "mailadmin", "old-password-123".toCharArray()).code());
+        assertEquals(Code.OK, f.auth.login(PEER_A, "mailadmin", "a-brand-new-pass-1".toCharArray()).code());
+        assertEquals(Code.OK, f.auth.beginPasswordReset(PEER_A, "mailadmin").code(), "username works too");
+    }
+
+    @Test
+    void passwordResetDoesNotRevealWhetherAnAccountExists() throws Exception {
+        mailUser("mailadmin", "owner@example.test", "old-password-123");
+        var unknown = f.auth.beginPasswordReset(PEER_A, "nobody@example.test");
+        var noEmail = f.auth.beginPasswordReset(PEER_B, "normal_user");
+        assertEquals(Code.OK, unknown.code());
+        assertEquals(Code.OK, noEmail.code());
+        assertEquals(java.util.Set.of("challenge", "expiresInSec", "resendAfterSec"), unknown.data().keySet());
+        assertTrue(f.second.resetTo.isEmpty(), "nothing sent");
+        assertEquals(Code.CHALLENGE_INVALID, f.auth.completePasswordReset(PEER_A, (String) unknown.data().get("challenge"), "123456", "a-brand-new-pass-1".toCharArray()).code());
+    }
+
+    @Test
+    void passwordResetCodeExpiresHasAttemptLimitAndNeedsTheEmailProvider() throws Exception {
+        String id = mailUser("mailadmin", "owner@example.test", "old-password-123");
+        var begin = f.auth.beginPasswordReset(PEER_A, "mailadmin");
+        String ch = (String) begin.data().get("challenge");
+        String wrong = "000000".equals(f.second.resetCodes.get(id)) ? "111111" : "000000";
+        for (int i = 0; i < AuthLimits.OTP_MAX_ATTEMPTS; i++) {
+            assertEquals(Code.CHALLENGE_INVALID, f.auth.completePasswordReset(PEER_A, ch, wrong, "a-brand-new-pass-1".toCharArray()).code());
+        }
+        var blocked = f.auth.completePasswordReset(PEER_A, ch, f.second.resetCodes.get(id), "a-brand-new-pass-1".toCharArray()).code();
+        assertTrue(blocked == Code.RATE_LIMITED || blocked == Code.TOO_MANY_ATTEMPTS, "guessing is stopped even with the right code: " + blocked);
+        f.clock.advance(java.time.Duration.ofMinutes(10));
+        var again = f.auth.beginPasswordReset(PEER_B, "mailadmin");
+        f.clock.advance(AuthLimits.OTP_TTL.plusSeconds(1));
+        assertEquals(Code.CHALLENGE_EXPIRED, f.auth.completePasswordReset(PEER_B, (String) again.data().get("challenge"), f.second.resetCodes.get(id), "a-brand-new-pass-1".toCharArray()).code());
+        f.second.configured = false;
+        assertEquals(Code.SECOND_FACTOR_NOT_CONFIGURED, f.auth.beginPasswordReset(PEER_B, "mailadmin").code());
+    }
+
+    @Test
+    void emailAloneCompletesTheAdminSecondFactorWhenSmsIsNotRequired() {
+        String t = AuthFixture.token(f.loginAdmin(PEER_A));
+        f.mfa(PEER_A, t, f.adminId);
+        assertEquals(true, f.auth.sessionStatus(PEER_A, t).data().get("mfaRecent"));
+        assertEquals(Code.OK, f.auth.adminElevation(PEER_A, t).code());
+        assertEquals(Code.SECOND_FACTOR_NOT_CONFIGURED, f.auth.sendSecondFactorSms(PEER_A, t).code(), "no SMS stage");
     }
 }

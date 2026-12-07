@@ -11,7 +11,7 @@ import panel.model.TraderSnapshot;
 
 /** Atividade do bot (últimos eventos reais). Vazio: "No bot activity". Backend fora do ar: indisponível, não vazio. */
 final class ActivityPanel extends VBox {
-    static final int ROWS = 6;
+    static final int ROWS = 8;
 
     private final VBox list = new VBox();
     private final List<Line> lines = new ArrayList<>();
@@ -19,6 +19,7 @@ final class ActivityPanel extends VBox {
     private final Label emptyText = Fx.label("Bot events appear here once a strategy is approved.", "byx-desk-secondary", "byx-desk-body");
     private final VBox empty = new VBox(6, emptyTitle, emptyText);
     private int lastHash = Integer.MIN_VALUE;
+    private panel.model.BotLive bot;
 
     ActivityPanel() {
         getStyleClass().add("byx-desk-activity");
@@ -53,7 +54,37 @@ final class ActivityPanel extends VBox {
         return emptyTitle;
     }
 
+    /** Diário do bot vivo (mais novo primeiro). null: volta ao snapshot. */
+    void applyBot(panel.model.BotLive b) {
+        bot = b;
+        lastHash = Integer.MIN_VALUE;
+        if (b == null) {
+            return;
+        }
+        boolean has = !b.events().isEmpty();
+        Fx.visible(list, has);
+        Fx.visible(empty, !has);
+        if (!has) {
+            Fx.text(emptyTitle, "No bot activity");
+            Fx.text(emptyText, b.running() ? "The bot is starting. Its decisions appear here." : "Start the bot in Bots to see its decisions here.");
+        }
+        for (int i = 0; i < ROWS; i++) {
+            Line l = lines.get(i);
+            if (i < b.events().size()) {
+                panel.model.BotLive.Event e = b.events().get(i);
+                l.set(panel.ui.trader.BotTexts.hm(e.timeMs()), panel.ui.trader.BotTexts.eventTag(e), panel.ui.trader.BotTexts.eventText(e));
+                l.tone(panel.ui.trader.BotTexts.eventTone(e));
+            } else {
+                l.set("", "", "");
+                l.tone(null);
+            }
+        }
+    }
+
     void apply(TraderSnapshot t) {
+        if (bot != null) {
+            return;
+        }
         boolean unavailable = t.source == panel.model.DataSource.REAL && !t.backendOnline && t.activityRows.isEmpty();
         int hash = java.util.Objects.hash(unavailable, java.util.Arrays.deepHashCode(t.activityRows.toArray()));
         if (hash == lastHash) {
@@ -88,7 +119,16 @@ final class ActivityPanel extends VBox {
             getStyleClass().add("byx-desk-row");
             setAlignment(Pos.CENTER_LEFT);
             message.setMinWidth(0);
+            message.setWrapText(true);
+            message.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(message, javafx.scene.layout.Priority.ALWAYS);
+            level.setMinWidth(54);
+            time.setMinWidth(USE_PREF_SIZE);
             getChildren().addAll(time, level, message);
+        }
+
+        void tone(String t) {
+            Fx.tone(level, t == null ? null : "tone-" + t, "tone-pos", "tone-neg", "tone-warn");
         }
 
         void set(String t, String l, String m) {

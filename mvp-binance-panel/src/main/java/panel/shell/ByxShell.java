@@ -47,6 +47,9 @@ public final class ByxShell extends StackPane {
     private javafx.scene.Node mainOverlay;
     private panel.mascot.MascotTransitionOverlay workspaceMascot;
     private final VBox center;
+    /** Right-anchored layer of the content area where the one assistant panel lives (an overlay: it never moves other components). */
+    private final StackPane assistantLayer = new StackPane();
+    private panel.shell.assistant.AssistantController assistant;
     private javafx.scene.Node globalBar;
 
     public ByxShell(ShellRouter router, MotionService motion, LegacyHost content) {
@@ -64,6 +67,10 @@ public final class ByxShell extends StackPane {
         v2Content.setVisible(false);
         v2Content.setManaged(false);
         main = new StackPane(content, v2Content);
+        assistantLayer.setPickOnBounds(false);
+        assistantLayer.setAlignment(javafx.geometry.Pos.TOP_RIGHT);
+        assistantLayer.setMinSize(0, 0);
+        main.getChildren().add(assistantLayer);
         main.getStyleClass().add("byx-main");
         main.setMinSize(0, 0);
         center = new VBox(topBar, main, dock);
@@ -78,6 +85,7 @@ public final class ByxShell extends StackPane {
         getChildren().add(overlay);
         addEventFilter(KeyEvent.KEY_PRESSED, shortcutHandler);
         addEventFilter(KeyEvent.KEY_TYPED, helpHandler);
+        addEventFilter(KeyEvent.KEY_PRESSED, assistantEsc);
         router.routeProperty().addListener(routeListener);
         topBar.search().setOnAction(e -> openSearch.run());
         if (router.route() != null) {
@@ -311,7 +319,38 @@ public final class ByxShell extends StackPane {
         workspaceMascot.trigger();
     }
 
+    /** Esc closes the assistant when nothing above it (dialog, popover, palette) is open. */
+    private final javafx.event.EventHandler<KeyEvent> assistantEsc = this::onAssistantEsc;
+
+    private void onAssistantEsc(KeyEvent e) {
+        if (e.getCode() == KeyCode.ESCAPE && assistant != null && assistant.state() == panel.shell.assistant.AssistantController.State.OPEN
+                && overlay.openDialogs() == 0 && overlay.openPopovers() == 0 && !overlay.paletteOpen()) {
+            assistant.close();
+            e.consume();
+        }
+    }
+
+    /** The session's single assistant (created by {@link #installAssistant}); null before. */
+    public panel.shell.assistant.AssistantController assistant() {
+        return assistant;
+    }
+
+    public void installAssistant(panel.shell.assistant.AssistantService service, Runnable openHelpCenter) {
+        if (assistant == null) {
+            assistant = new panel.shell.assistant.AssistantController(overlay, assistantLayer, motion, service, openHelpCenter, topBar.mascot());
+            javafx.application.Platform.runLater(() -> { // pre-build panel CSS/layout and the flier so the first click does not pay for them
+                if (assistant != null) {
+                    assistant.prepare();
+                }
+            });
+        }
+    }
+
     public void dispose() {
+        removeEventFilter(KeyEvent.KEY_PRESSED, assistantEsc);
+        if (assistant != null) {
+            assistant.dispose();
+        }
         removeEventFilter(KeyEvent.KEY_PRESSED, shortcutHandler);
         removeEventFilter(KeyEvent.KEY_TYPED, helpHandler);
         openSearch = () -> { };

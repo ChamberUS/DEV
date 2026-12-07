@@ -289,6 +289,10 @@ public class PanelApp extends Application {
                 };
             }
             @Override public panel.auth.SessionOperation prepareLogout() { return ctx.auth.prepareLogout(); }
+            @Override public panel.localservice.AuthorityGateway.Reply beginPasswordReset(String identifier) { return ctx.authority.beginPasswordReset(identifier); }
+            @Override public panel.localservice.AuthorityGateway.Reply completePasswordReset(String challenge, String code, char[] next) {
+                return ctx.authority.completePasswordReset(challenge, code, next);
+            }
         };
     }
 
@@ -412,13 +416,18 @@ public class PanelApp extends Application {
         if (activeView != null) { activeView.onHide(); activeView = null; }
 
         views.put("t-home", new panel.homeview.HomeScreen(ctx.motion, java.time.Clock.systemUTC(), homeData(user), this::show));
-        views.put("t-desk", new TradingDesk(ctx.motion, ctx.trading.snapshot::get, java.time.Clock.systemDefaultZone()));
+        TradingDesk desk = new TradingDesk(ctx.motion, ctx.trading.snapshot::get, java.time.Clock.systemDefaultZone());
+        ctx.bots.listen("desk", () -> desk.applyBot(ctx.bots.featured()));
+        desk.setOnOpenBot(() -> show("t-bot")); // o bot no Desk: o que pensa, o que vai fazer e o que fez
+        views.put("t-desk", desk);
         panel.byxview.ByxData byxData = new ByxDataAdapter(ctx);
         java.time.Clock clock = java.time.Clock.systemUTC();
         views.put("t-byx", new panel.byxview.NetworkScreen(ctx.motion, clock, byxData));
         views.put("t-wallet", new panel.byxview.WalletScreen(ctx.motion, clock, byxData, this::show));
         views.put("t-benefits", new panel.byxview.BenefitsScreen(clock, byxData, null, null, this::ops, ctx.motion));
         views.put("t-treasury", new panel.byxview.TreasuryScreen(byxData));
+        views.put("t-ledger", new panel.byxview.LedgerScreen(ctx)); // livro-razão (fase 1): carteiras só leitura
+        views.put("t-safe", new panel.byxview.SafeScreen(ctx)); // Safe 2 de 3 (fase 2d-1): rede de TESTE, Touch ID + iPhone/papel
         views.put("t-mascot-gallery", new panel.mascot.MascotGallery(ctx.motion, panel.mascot.MascotAssets.shared())); // vazio até ser aberto (lazy); só aparece na palette em LOCAL_QA
         if (qaBuild()) { // Transaction Lab (sintético): só em LOCAL_QA; no build DEFAULT a tela nem é construída e o serviço responde TX_DISABLED a tudo
             TxLabBuild.register(views, ctx);
@@ -427,7 +436,8 @@ public class PanelApp extends Application {
         // LEGACY / NO V2 REFERENCE: vincular e revogar a posse (prova externa); o V2 de BYX é somente leitura
         views.put("t-wallet-verify", new panel.ui.ByxWalletView(ctx));
         views.put("t-markets", new panel.tradeview.MarketsPage(ctx.trading.snapshot::get, java.time.Clock.systemDefaultZone(), this::show));
-        views.put("t-bot", new TraderScreens.Bot(ctx));
+        views.put("t-bot", new panel.ui.trader.BotScreen(ctx)); // BYX Pilot: DEMO (US$ 500k simulados) e REAL
+        views.put("t-dex", new panel.ui.trader.DexTestScreen(ctx)); // carteira do bot na DEX (fase 4a): rede de TESTE
         views.put("t-strategies", new TraderScreens.Strategies(ctx));
         views.put("t-signals", new TraderScreens.Signals(ctx));
         views.put("t-portfolio", new TraderScreens.Portfolio(ctx));
@@ -757,6 +767,7 @@ public class PanelApp extends Application {
         @Override public void finish(boolean trust) { flow.finish(trust); }
         @Override public long resendSeconds(boolean phone) { return flow.resendSeconds(phone); }
         @Override public void cancel() { flow.cancel(); }
+        @Override public boolean completed() { return flow.complete(); }
     }
 
     private void closeTwoFactor() {
@@ -843,7 +854,7 @@ public class PanelApp extends Application {
         lastDisplayed = id;
         if (id.equals("sys-unavailable")) ((panel.systemview.PageUnavailableScreen) views.get(id)).setRequested(unavailableRequested);
         boolean toTrader = !panel.shell.ShellRoutes.isResearch(id);
-        boolean toByx = java.util.Set.of("t-byx", "t-wallet", "t-benefits", "t-treasury", "t-chain-data", "t-mascot-gallery", "t-tx-lab", "t-wallet-verify").contains(id);
+        boolean toByx = java.util.Set.of("t-byx", "t-wallet", "t-benefits", "t-treasury", "t-ledger", "t-safe", "t-chain-data", "t-mascot-gallery", "t-tx-lab", "t-wallet-verify").contains(id);
         boolean changedWorkspace = toTrader != trader || toByx != byxWorkspace;
         byxWorkspace = toByx;
         trader = toTrader;
@@ -1123,7 +1134,10 @@ public class PanelApp extends Application {
                 user.admin() ? "Admin" : "Trader"));
         notificationPanel = new panel.shell.NotificationPanel(shell.overlay(), shell.topBar().notifications(), ctx.motion, notifications, destination -> show(destination.route), shell.topBar()::setUnread);
         userMenu.setItems(userMenuItems());
-        shell.topBar().mascot().bindMenuOpen(userMenu.openProperty()); // the eyes look at the menu while the existing menu is open
+        shell.topBar().mascot().bindMenuOpen(userMenu.openProperty()); // the avatar pops while the existing menu is open; the eyes keep following the cursor
+        shell.installAssistant(panel.shell.assistant.AssistantService.unavailable(), () -> show("h-help"));
+        var builtShell = shell;
+        ctx.openAssistant = origin -> { if (shell == builtShell && shell.assistant() != null) shell.assistant().open(origin); };
         rootStack.getChildren().setAll(shell);
     }
 
@@ -1169,7 +1183,8 @@ public class PanelApp extends Application {
                 panel.shell.UserMenu.Item.action("Notifications", "bell", null, () -> notificationPanel.open()),
                 panel.shell.UserMenu.Item.route("Settings", "settings", k + ",", "t-settings"),
                 panel.shell.UserMenu.Item.action("Keyboard shortcuts", "keyboard", "?", () -> shell.openShortcuts()),
-                panel.shell.UserMenu.Item.route("Help", "help", null, "h-help"),
+                // Help opens the one assistant panel (the mascot travels into it); the help center stays reachable from inside it and from the palette
+                panel.shell.UserMenu.Item.action("Help", "help", null, () -> { if (shell != null && shell.assistant() != null) shell.assistant().open(shell.topBar().mascot()); else show("h-help"); }),
                 panel.shell.UserMenu.Item.route("About BYX", "info", null, "h-about"),
                 panel.shell.UserMenu.Item.action("Sign out", "logout", null, this::confirmSignOut).asDanger());
     }

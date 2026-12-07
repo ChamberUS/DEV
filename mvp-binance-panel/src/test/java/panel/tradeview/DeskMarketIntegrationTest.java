@@ -67,11 +67,14 @@ class DeskMarketIntegrationTest {
             assertTrue(text.toLowerCase().contains("24h volume (usdt)"), "the 24h label says it is a rolling 24h USDT volume");
             // chart: candles reais com eixo de tempo REAL
             assertTrue(d.desk.chart().showingCandles());
-            var axis = DeskNodes.all(d.desk.chart(), Label.class).stream().filter(l -> l.getStyleClass().contains("byx-desk-axis")).map(Label::getText).toList();
-            axis = axis.subList(axis.size() - 6, axis.size()); // os 6 rótulos do eixo de tempo (depois dos traços do eixo de preço)
+            // o eixo de horário é desenhado no gráfico, alinhado às velas: horários reais de abertura (hora local)
+            d.desk.chart().chart().layout();
+            var axis = d.desk.chart().chart().timeLabels();
+            assertFalse(axis.isEmpty(), "the time axis is drawn");
             assertFalse(axis.contains("--:--"), "real timestamps replace the placeholder axis: " + axis);
-            String first = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault()).format(Instant.ofEpochMilli(T0));
-            assertEquals(first, axis.get(0));
+            var hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault());
+            var real = java.util.stream.IntStream.range(0, 60).mapToObj(i -> hm.format(Instant.ofEpochMilli(T0 + i * 60_000L))).toList();
+            assertTrue(real.containsAll(axis), "every axis label is a real candle open time: " + axis);
             // book
             assertTrue(d.desk.book().askRows().stream().noneMatch(GridRow::skeleton));
             assertEquals(Fmt.price(2699.6), d.desk.book().askRows().getLast().cell(0).getText());

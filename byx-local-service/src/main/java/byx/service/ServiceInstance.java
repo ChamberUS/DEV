@@ -130,6 +130,52 @@ public final class ServiceInstance implements AutoCloseable {
 
     private final byx.service.tx.TxIpc txIpc;
     private final byx.service.wallet.WalletIpc walletIpc;
+    private volatile byx.service.bot.BotIpc botIpc;
+    private volatile byx.service.bot.BotEngine[] botEngines = new byx.service.bot.BotEngine[0];
+
+    /** Liga o bot (só o ServiceMain do produto chama). Sem bot, bot.* responde unsupported_operation. */
+    public void attachBot(byx.service.bot.BotIpc ipc, byx.service.bot.BotEngine... engines) {
+        this.botEngines = engines.clone();
+        this.botIpc = ipc;
+    }
+
+    private volatile byx.service.ledger.LedgerIpc ledgerIpc;
+    private volatile byx.service.custody.SafeIpc safeIpc;
+    private volatile byx.service.dextrade.DexIpc dexIpc;
+
+    /** Liga a carteira do bot na DEX (fase 4a, rede de teste). Sem ela, dex.* responde unsupported_operation. */
+    public void attachDex(byx.service.dextrade.DexIpc ipc) {
+        this.dexIpc = ipc;
+    }
+
+    /** Liga o Safe 2 de 3 (fase 2d-1, rede de teste). Sem ele, safe.* responde unsupported_operation. */
+    public void attachSafe(byx.service.custody.SafeIpc ipc) {
+        this.safeIpc = ipc;
+    }
+
+    /** Liga o livro-razão (fase 1, só leitura). Sem ele, ledger.* responde unsupported_operation. */
+    public void attachLedger(byx.service.ledger.LedgerIpc ipc) {
+        this.ledgerIpc = ipc;
+    }
+
+    /** Saldo BYX para o livro-razão: só a leitura pública de saldo do conector (fica aqui porque só este arquivo e o ServiceMain tocam o conector). */
+    public static byx.service.ledger.Ledger.ByxBalances ledgerByx(byx.service.chain.ChainConnector connector) {
+        return new byx.service.ledger.Ledger.ByxBalances() {
+            public boolean available() {
+                return connector.configured() && connector.status().state() == byx.service.chain.ChainState.LIVE;
+            }
+
+            public java.util.Optional<java.math.BigInteger> ubyx(String address) {
+                try {
+                    byx.service.chain.ReadResult r = connector.read(byx.service.chain.ReadRequest.of(byx.service.chain.ReadOp.BANK_BALANCE, null, address, null, null));
+                    return r.ok() && r.data() != null && r.data().path("amountUbyx").isTextual() ? java.util.Optional.of(new java.math.BigInteger(r.data().path("amountUbyx").asText()))
+                            : java.util.Optional.empty();
+                } catch (RuntimeException e) {
+                    return java.util.Optional.empty();
+                }
+            }
+        };
+    }
 
     /** Leitura SOMENTE de status da chain para as transações (id + geração + vivo). Fica aqui porque só este arquivo e o ServiceMain podem tocar o conector. */
     public static byx.service.tx.TxPorts.TxChain txChain(byx.service.chain.ChainConnector connector) {
@@ -397,7 +443,7 @@ public final class ServiceInstance implements AutoCloseable {
                         throw new com.fasterxml.jackson.databind.JsonMappingException(null, "not a request");
                     }
                     // auth.* tem DTOs tipados por operação (AuthIpc valida o conjunto fechado de campos); o resto segue o Request estrito
-                    req = AuthIpc.handles(tree.path("op").asText()) || ChainReadIpc.handles(tree.path("op").asText()) || byx.service.tx.TxIpc.handles(tree.path("op").asText()) || byx.service.wallet.WalletIpc.handles(tree.path("op").asText()) ? new Protocol.Request(tree.path("v").asInt(-1), tree.path("id").asText(null), tree.path("op").asText())
+                    req = AuthIpc.handles(tree.path("op").asText()) || ChainReadIpc.handles(tree.path("op").asText()) || byx.service.tx.TxIpc.handles(tree.path("op").asText()) || byx.service.wallet.WalletIpc.handles(tree.path("op").asText()) || byx.service.bot.BotIpc.handles(tree.path("op").asText()) || byx.service.ledger.LedgerIpc.handles(tree.path("op").asText()) || byx.service.custody.SafeIpc.handles(tree.path("op").asText()) || byx.service.dextrade.DexIpc.handles(tree.path("op").asText()) ? new Protocol.Request(tree.path("v").asInt(-1), tree.path("id").asText(null), tree.path("op").asText())
                             : mapper.treeToValue(tree, Protocol.Request.class);
                 } catch (JsonProcessingException e) {
                     send(c, error("bad_request"));
@@ -410,12 +456,21 @@ public final class ServiceInstance implements AutoCloseable {
                 // Wallet lifecycle may include durable writes plus several verified one-shot helper exchanges.
                 // This bounds application processing only; helper quiescence is never inferred from this deadline.
                 if (byx.service.wallet.WalletIpc.handles(req.op())) c.within(20_000);
+                if (byx.service.bot.BotIpc.handles(req.op())) c.within(40_000); // conta REAL do bot conversa com a corretora (várias chamadas com prazo próprio)
                 ObjectNode resp = mapper.createObjectNode();
                 resp.put("v", Protocol.VERSION);
                 resp.put("id", req.id());
                 if (AuthIpc.handles(req.op()) && authIpc != null) {
                     AuthIpc.Reply r = authIpc.handle(peerKeys == null ? PeerKeys.NONE : peerKeys.keyOf(c.channel), req.op(), tree);
                     AuthIpc.write(r, resp);
+                } else if (byx.service.bot.BotIpc.handles(req.op()) && botIpc != null) {
+                    botIpc.handle(peerKeys == null ? PeerKeys.NONE : peerKeys.keyOf(c.channel), req.op(), tree, resp);
+                } else if (byx.service.dextrade.DexIpc.handles(req.op()) && dexIpc != null) {
+                    dexIpc.handle(peerKeys == null ? PeerKeys.NONE : peerKeys.keyOf(c.channel), req.op(), tree, resp);
+                } else if (byx.service.custody.SafeIpc.handles(req.op()) && safeIpc != null) {
+                    safeIpc.handle(peerKeys == null ? PeerKeys.NONE : peerKeys.keyOf(c.channel), req.op(), tree, resp);
+                } else if (byx.service.ledger.LedgerIpc.handles(req.op()) && ledgerIpc != null) {
+                    ledgerIpc.handle(peerKeys == null ? PeerKeys.NONE : peerKeys.keyOf(c.channel), req.op(), tree, resp);
                 } else if (byx.service.wallet.WalletIpc.handles(req.op())) {
                     walletIpc.handle(peerKeys == null ? PeerKeys.NONE : peerKeys.keyOf(c.channel), req.op(), tree, resp);
                 } else if (byx.service.tx.TxIpc.handles(req.op())) {
@@ -509,6 +564,9 @@ public final class ServiceInstance implements AutoCloseable {
         }
         watchdog.shutdownNow();
         workers.shutdownNow();
+        for (byx.service.bot.BotEngine e : botEngines) {
+            e.close();
+        }
         chain.close();
         if (market != null) {
             market.close();

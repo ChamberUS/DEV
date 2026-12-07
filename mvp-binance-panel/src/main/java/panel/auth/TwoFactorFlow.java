@@ -110,6 +110,10 @@ public class TwoFactorFlow {
         AuthorityGateway.Reply r = scope.call(g -> g.verifySecondFactor(challenge, code == null ? "" : code));
         if (r.ok()) {
             state = State.EMAIL_VERIFIED;
+            if (!"SMS".equals(r.result().path("next").asText(""))) { // SMS desativado no serviço: o e-mail conclui o segundo fator
+                if (!access.completed(scope)) { state = State.EXPIRED; return TwoFactorResult.EXPIRED; }
+                state = State.COMPLETE;
+            }
             return TwoFactorResult.OK;
         }
         if (r.code().equals("AUTH_REQUIRED") || r.code().equals("AUTHORITY_UNAVAILABLE")) {

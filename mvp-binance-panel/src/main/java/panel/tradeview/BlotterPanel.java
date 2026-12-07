@@ -35,9 +35,9 @@ final class BlotterPanel extends VBox {
                 new double[] {1.3, 1, 1, 1, 1, 1, 1, 1, 1, 1}, "positions"),
         ORDERS("Orders", new String[] {"Time", "Symbol", "Type", "Side", "Size", "Price", "Status"},
                 new double[] {1, 1.2, 1, 1, 1, 1, 1}, "orders"),
-        TRADES("Trades", new String[] {"Time", "Symbol", "Side", "Size", "Price", "Fee"},
-                new double[] {1, 1.2, 1, 1, 1, 1}, "chart"),
-        SIGNALS("Signals", new String[] {"Time", "Symbol", "Signal", "Strategy", "Strength"},
+        TRADES("Trades", new String[] {"Time", "Symbol", "Side", "Size", "Price", "Fee", "Result"},
+                new double[] {1, 1.2, 1, 1, 1, 1, 1}, "chart"),
+        SIGNALS("Signals", new String[] {"Time", "Symbol", "Signal", "Reason", "Price"},
                 new double[] {1, 1.2, 1, 2, 1}, "signal"),
         ACTIVITY("Activity", new String[] {"Time", "Level", "Message"}, new double[] {1, 1, 6}, "clock");
 
@@ -65,6 +65,8 @@ final class BlotterPanel extends VBox {
     private final List<Tab> tabs;
     private final Map<Tab, String> labels;
     private DeskMode mode = DeskMode.COMPACT;
+    private TraderSnapshot lastSnapshot;
+    private panel.model.BotLive bot;
     private Tab selected;
     private int lastKey = Integer.MIN_VALUE;
 
@@ -157,7 +159,7 @@ final class BlotterPanel extends VBox {
             c.setReorderable(false);
             c.setResizable(false);
             String h = tab.headers[i];
-            if (h.equals("Side") || h.equals("uPnL") || h.equals("Signal")) {
+            if (h.equals("Side") || h.equals("uPnL") || h.equals("Signal") || h.equals("Result") || h.equals("Level")) {
                 c.setCellFactory(col -> new ToneCell());
             }
         }
@@ -193,8 +195,8 @@ final class BlotterPanel extends VBox {
             super.updateItem(item, empty);
             setText(empty ? null : item);
             String v = empty || item == null ? "" : item.trim().toUpperCase(java.util.Locale.ROOT);
-            boolean pos = v.equals("BUY") || v.equals("LONG") || v.startsWith("+") && !v.matches("\\+0(\\.0+)?.*");
-            boolean neg = v.equals("SELL") || v.equals("SHORT") || v.startsWith("-") && !v.matches("-0(\\.0+)?.*");
+            boolean pos = v.equals("BUY") || v.equals("LONG") || v.equals("SETUP") || v.startsWith("+") && !v.matches("\\+\\$?0(\\.0+)?");
+            boolean neg = v.equals("SELL") || v.equals("SHORT") || v.startsWith("-") && !v.matches("-\\$?0(\\.0+)?");
             Fx.cls(this, "tone-pos", pos);
             Fx.cls(this, "tone-neg", neg);
         }
@@ -315,7 +317,16 @@ final class BlotterPanel extends VBox {
         return TabState.EMPTY;
     }
 
-    private static String[] message(Tab tab, TabState state) {
+    private String[] message(Tab tab, TabState state) {
+        if (bot != null && state == TabState.EMPTY) {
+            return switch (tab) {
+                case POSITIONS -> new String[] {"No open positions", "BYX Pilot is not in a trade right now."};
+                case ORDERS -> new String[] {"No orders yet", "Orders placed by BYX Pilot appear here."};
+                case TRADES -> new String[] {"No trades yet", "BYX Pilot has not completed a trade yet."};
+                case SIGNALS -> new String[] {"No signals yet", "BYX Pilot reads the market at each 15 min close."};
+                case ACTIVITY -> new String[] {"No bot activity", "Start BYX Pilot to see what it is doing."};
+            };
+        }
         return switch (state) {
             case ERROR -> new String[] {"Could not load " + tab.label.toLowerCase(java.util.Locale.ROOT), "The data source reported an error."};
             case UNAVAILABLE -> new String[] {tab.label + " unavailable", "The local backend is offline, so this list cannot be read."};
@@ -349,8 +360,18 @@ final class BlotterPanel extends VBox {
         p.setAccessibleText(tab.label + ": " + state.name().toLowerCase(java.util.Locale.ROOT));
     }
 
+    /** O bot vivo (null: só a conta). As linhas do bot entram junto das da conta, marcadas com o nome do bot. */
+    void applyBot(panel.model.BotLive b) {
+        bot = b;
+        lastKey = Integer.MIN_VALUE;
+        if (lastSnapshot != null) {
+            apply(lastSnapshot);
+        }
+    }
+
     void apply(TraderSnapshot t) {
-        int key = java.util.Objects.hash(t.source, t.loading, t.backendOnline, t.positions, t.orders, t.trading,
+        lastSnapshot = t;
+        int key = java.util.Objects.hash(bot, t.source, t.loading, t.backendOnline, t.positions, t.orders, t.trading,
                 java.util.Arrays.deepHashCode(t.positionRows.toArray()), java.util.Arrays.deepHashCode(t.orderRows.toArray()),
                 java.util.Arrays.deepHashCode(t.tradeRows.toArray()), java.util.Arrays.deepHashCode(t.signalRows.toArray()),
                 java.util.Arrays.deepHashCode(t.activityRows.toArray()));
@@ -358,14 +379,115 @@ final class BlotterPanel extends VBox {
             return;
         }
         lastKey = key;
-        Fx.text(buttons.get(Tab.POSITIONS), "Positions " + t.positions);
-        Fx.text(buttons.get(Tab.ORDERS), "Orders " + t.orders);
-        Fx.text(guard, DeskModel.liveOff(t) ? "Live trading is disabled" : "");
-        List<List<String[]>> data = List.of(t.positionRows, t.orderRows, t.tradeRows, t.signalRows, t.activityRows);
+        BotRows br = BotRows.of(bot);
+        Fx.text(buttons.get(Tab.POSITIONS), "Positions " + (t.positions + br.positions.size()));
+        Fx.text(buttons.get(Tab.ORDERS), "Orders " + (t.orders + br.openOrders));
+        Fx.text(guard, bot != null ? bot.name() + " · " + bot.mode() + ("DEMO".equals(bot.mode()) ? " · simulated orders" : "")
+                : DeskModel.liveOff(t) ? "Live trading is disabled" : "");
+        List<List<String[]>> data = List.of(merge(t.positionRows, br.positions), merge(t.orderRows, br.orders), merge(t.tradeRows, br.trades),
+                merge(t.signalRows, br.signals), merge(t.activityRows, br.activity));
         for (Tab tab : tabs) {
-            List<String[]> rows = data.get(tab.ordinal());
+            List<String[]> rows = pad(data.get(tab.ordinal()), tab.headers.length);
             TTable.update(tables.get(tab), rows);
             setState(tab, stateOf(tab, t, rows));
+        }
+    }
+
+    private static List<String[]> merge(List<String[]> account, List<String[]> bot) {
+        if (bot.isEmpty()) {
+            return account;
+        }
+        List<String[]> out = new ArrayList<>(account);
+        out.addAll(bot);
+        return out;
+    }
+
+    private static List<String[]> pad(List<String[]> rows, int n) {
+        List<String[]> out = new ArrayList<>(rows.size());
+        for (String[] r : rows) {
+            if (r.length >= n) {
+                out.add(r);
+            } else {
+                String[] p = java.util.Arrays.copyOf(r, n);
+                java.util.Arrays.fill(p, r.length, n, "—");
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /** Linhas do bot para cada aba, no formato das tabelas (como numa corretora). */
+    static final class BotRows {
+        final List<String[]> positions = new ArrayList<>();
+        final List<String[]> orders = new ArrayList<>();
+        final List<String[]> trades = new ArrayList<>();
+        final List<String[]> signals = new ArrayList<>();
+        final List<String[]> activity = new ArrayList<>();
+        int openOrders;
+
+        static BotRows of(panel.model.BotLive b) {
+            BotRows r = new BotRows();
+            if (b == null) {
+                return r;
+            }
+            String sym = "ETHUSDT";
+            for (panel.model.BotLive.Position p : b.positions()) {
+                String market = sym + " " + venue(p.market());
+                double mark = Double.isFinite(b.price()) ? b.price() : Double.NaN;
+                r.positions.add(new String[] {market, p.side(), panel.ui.trader.BotTexts.qty(p.qty()), panel.ui.trader.BotTexts.price(p.entry()), panel.ui.trader.BotTexts.price(mark), signed(p.unrealized()),
+                        panel.ui.trader.BotTexts.usd(p.qty() * p.entry()), "1x", "—", when(p.openedMs())});
+                String close = "LONG".equals(p.side()) ? "SELL" : "BUY";
+                r.orders.add(new String[] {when(p.openedMs()), market, "Stop", close, panel.ui.trader.BotTexts.qty(p.qty()), panel.ui.trader.BotTexts.price(p.stop()), "Working"});
+                r.orders.add(new String[] {when(p.openedMs()), market, "Target", close, panel.ui.trader.BotTexts.qty(p.qty()), panel.ui.trader.BotTexts.price(p.target()), "Working"});
+                r.openOrders += 2;
+            }
+            if (b.running() && b.pendingSide() != null && b.position() == null) {
+                r.orders.add(0, new String[] {when(b.nowMs()), sym + " Perp", "Market", "LONG".equals(b.pendingSide()) ? "BUY" : "SELL", "—", "—",
+                        "Waiting for order flow"});
+                r.openOrders++;
+            }
+            for (panel.model.BotLive.Fill f : b.fills()) {
+                if ("FUNDING".equals(f.action())) {
+                    continue;
+                }
+                boolean open = "OPEN".equals(f.action());
+                String side = open == "LONG".equals(f.side()) ? "BUY" : "SELL";
+                String market = sym + " " + venue(f.market());
+                r.orders.add(new String[] {when(f.timeMs()), market, "Market", side, panel.ui.trader.BotTexts.qty(f.qty()), panel.ui.trader.BotTexts.price(f.price()), "Filled"});
+                r.trades.add(new String[] {when(f.timeMs()), market, side, panel.ui.trader.BotTexts.qty(f.qty()), panel.ui.trader.BotTexts.price(f.price()),
+                        Double.isFinite(f.fee()) ? String.format(java.util.Locale.US, "%.2f", f.fee()) : "—", open ? "—" : signed(f.pnl())});
+            }
+            for (panel.model.BotLive.Event e : b.events()) {
+                r.activity.add(new String[] {when(e.timeMs()), panel.ui.trader.BotTexts.eventTag(e), panel.ui.trader.BotTexts.eventText(e)});
+                if ("SETUP".equals(e.kind()) || "BAR".equals(e.kind())) {
+                    String signal = "SETUP".equals(e.kind()) ? ("LONG".equals(e.side()) ? "LONG" : "SHORT") : "NONE";
+                    r.signals.add(new String[] {when(e.timeMs()), sym, signal, panel.ui.trader.BotTexts.reason(e.code()), Double.isFinite(e.price()) ? panel.ui.trader.BotTexts.price(e.price()) : "—"});
+                }
+            }
+            return r;
+        }
+
+        private static String venue(String market) {
+            return "SPOT".equals(market) ? "Spot" : "Perp";
+        }
+
+        /** Sinal ASCII (a célula colore por "+"/"-"). */
+        private static String signed(double v) {
+            return Double.isFinite(v) ? (v >= 0 ? "+" : "-") + String.format(java.util.Locale.US, "%,.2f", Math.abs(v)) : "—";
+        }
+
+        private static final java.time.format.DateTimeFormatter TODAY = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+                .withZone(java.time.ZoneId.systemDefault());
+        private static final java.time.format.DateTimeFormatter OLDER = java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm")
+                .withZone(java.time.ZoneId.systemDefault());
+
+        private static String when(long ms) {
+            if (ms <= 0) {
+                return "—";
+            }
+            var at = java.time.Instant.ofEpochMilli(ms);
+            boolean today = java.time.LocalDate.ofInstant(at, java.time.ZoneId.systemDefault()).equals(java.time.LocalDate.now());
+            return (today ? TODAY : OLDER).format(at);
         }
     }
 

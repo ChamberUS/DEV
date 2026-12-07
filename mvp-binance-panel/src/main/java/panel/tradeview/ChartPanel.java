@@ -11,6 +11,7 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -36,9 +37,26 @@ final class ChartPanel extends VBox {
     private final Label overlay = Fx.label("", "byx-stale-chip", "byx-desk-chart-overlay");
     private final HBox timeRow = new HBox();
     private final List<Label> axisLabels = new ArrayList<>();
-    private static final java.time.format.DateTimeFormatter AXIS_TIME = java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault());
     private CandleChart chart;
+    // o bot no gráfico é o mascote do app: um balão com o que pensa e o que vai fazer; marcas e níveis mostram o que fez
+    private final Label botName = Fx.label("", "byx-desk-bot-name");
+    private final Label botMode = Fx.label("", "byx-label");
+    private final Label botThought = Fx.label("", "byx-desk-chart-bot-thought");
+    private final Label botNext = Fx.label("", "byx-desk-secondary");
+    private final VBox botBubble = new VBox(2, new HBox(8, botName, botMode), botThought, botNext);
+    private final HBox botChip = new HBox(10);
+    private panel.shell.avatar.MascotAvatar mascot;
+    private int lastBotTrades = -1;
+    private Runnable onOpenBot = () -> { };
+    private panel.model.BotLive bot;
     private List<TraderSnapshot.Candle> shown;
+    // ferramentas do gráfico: zoom e "ao vivo"
+    private final javafx.scene.control.Button zoomOut = tool("−", "Zoom out");
+    private final javafx.scene.control.Button zoomIn = tool("+", "Zoom in");
+    private final javafx.scene.control.Button latest = tool("Latest", "Back to the latest candle");
+    private final HBox tools = new HBox(4, zoomOut, zoomIn, latest);
+    private int interval = 1;
+    private String symbol = "N/A";
 
     ChartPanel(MotionService motion) {
         this.motion = motion;
@@ -49,7 +67,37 @@ final class ChartPanel extends VBox {
         top.getStyleClass().add("byx-desk-chart-head");
         top.setAlignment(Pos.CENTER_LEFT);
         top.setPadding(new Insets(12, 18, 12, 18));
-        plot.getChildren().addAll(placeholder, overlay);
+        plot.getChildren().addAll(placeholder, overlay, botChip, tools);
+        mascot = panel.shell.avatar.MascotAvatar.standalone(panel.shell.avatar.AvatarMotion.Variant.BOT, 38, motion);
+        mascot.setAccessibleName("BYX Pilot");
+        mascot.setOnActivate(() -> onOpenBot.run());
+        botBubble.getStyleClass().add("byx-desk-chart-bot-bubble");
+        botBubble.setMaxWidth(360);
+        botThought.setWrapText(true);
+        botNext.setWrapText(true);
+        botThought.setMinWidth(0);
+        botNext.setMinWidth(0);
+        botChip.getChildren().addAll(mascot.view(), botBubble);
+        botChip.getStyleClass().add("byx-desk-chart-bot");
+        botChip.setId("desk-chart-bot");
+        botChip.setAlignment(Pos.BOTTOM_LEFT);
+        botChip.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        botChip.setPickOnBounds(false);
+        botBubble.setOnMouseClicked(e -> onOpenBot.run());
+        botBubble.setCursor(javafx.scene.Cursor.HAND);
+        javafx.scene.control.Tooltip.install(botBubble, new javafx.scene.control.Tooltip("Open the bot"));
+        StackPane.setAlignment(botChip, Pos.BOTTOM_LEFT);
+        StackPane.setMargin(botChip, new Insets(0, 0, 30, 12));
+        Fx.shown(botChip, false);
+        tools.setId("desk-chart-tools");
+        tools.getStyleClass().add("byx-desk-chart-tools");
+        tools.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane.setAlignment(tools, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(tools, new Insets(0, 86, 30, 0));
+        Fx.shown(tools, false);
+        zoomIn.setOnAction(e -> { if (chart != null) chart.zoomIn(); });
+        zoomOut.setOnAction(e -> { if (chart != null) chart.zoomOut(); });
+        latest.setOnAction(e -> { if (chart != null) chart.resetView(); });
         StackPane.setAlignment(overlay, Pos.TOP_RIGHT);
         StackPane.setMargin(overlay, new Insets(8, 78, 0, 0));
         Fx.shown(overlay, false);
@@ -77,6 +125,102 @@ final class ChartPanel extends VBox {
         setClip(clip);
     }
 
+    private static javafx.scene.control.Button tool(String text, String tip) {
+        javafx.scene.control.Button b = new javafx.scene.control.Button(text);
+        b.getStyleClass().add("byx-desk-chart-tool");
+        b.setFocusTraversable(false);
+        b.setTooltip(new javafx.scene.control.Tooltip(tip));
+        b.setAccessibleText(tip);
+        return b;
+    }
+
+    /** Clique no mascote/balão do bot (abre a área de Bots). */
+    void setOnOpenBot(Runnable r) {
+        onOpenBot = r == null ? () -> { } : r;
+    }
+
+    /** Intervalo do gráfico em minutos (1, 5, 15), montado a partir das velas de 1 min. */
+    void setInterval(int minutes) {
+        interval = minutes;
+        if (chart != null) {
+            chart.setInterval(minutes);
+        }
+        updateTitle();
+    }
+
+    int interval() {
+        return interval;
+    }
+
+    HBox tools() {
+        return tools;
+    }
+
+    HBox botChip() {
+        return botChip;
+    }
+
+    panel.shell.avatar.MascotAvatar mascot() {
+        return mascot;
+    }
+
+    private void updateTitle() {
+        Fx.text(title, (symbol + " · " + interval + "m · Candles").toUpperCase(java.util.Locale.ROOT));
+    }
+
+    private void syncTools() {
+        boolean on = chart != null && chart.isVisible();
+        Fx.shown(tools, on);
+        Fx.shown(latest, on && !chart.following());
+    }
+
+    /** Status do bot vivo (null: sem bot). */
+    void applyBot(panel.model.BotLive b) {
+        bot = b;
+        Fx.shown(botChip, b != null);
+        if (b != null) {
+            Fx.text(botName, b.name());
+            Fx.text(botMode, b.mode() + (b.running() ? "" : " · OFF"));
+            Fx.text(botThought, panel.ui.trader.BotTexts.thought(b));
+            Fx.text(botNext, panel.ui.trader.BotTexts.next(b));
+            Fx.cls(botBubble, "off", !b.running());
+            // o mascote reage quando o bot entra ou sai de uma operação
+            int trades = (int) b.fills().stream().filter(f -> !"FUNDING".equals(f.action())).count();
+            if (lastBotTrades >= 0 && trades != lastBotTrades) {
+                mascot.attention();
+            }
+            lastBotTrades = trades;
+            mascot.setPresence(!b.running() ? panel.shell.avatar.MascotAvatar.PresenceState.IDLE
+                    : "DATA_STALE".equals(b.state()) ? panel.shell.avatar.MascotAvatar.PresenceState.STALE
+                    : b.position() != null || b.pendingSide() != null ? panel.shell.avatar.MascotAvatar.PresenceState.PROCESSING
+                    : panel.shell.avatar.MascotAvatar.PresenceState.MONITORING);
+        }
+        if (chart != null) {
+            overlay(chart);
+        }
+    }
+
+    private void overlay(CandleChart c) {
+        panel.model.BotLive b = bot;
+        if (b == null) {
+            c.setBotOverlay(List.of(), Double.NaN, Double.NaN, Double.NaN);
+            return;
+        }
+        List<CandleChart.Mark> marks = new ArrayList<>();
+        for (panel.model.BotLive.Fill f : b.fills()) {
+            if (!f.action().equals("OPEN") && !f.action().equals("CLOSE")) {
+                continue;
+            }
+            boolean open = f.action().equals("OPEN");
+            boolean buy = open == f.side().equals("LONG");
+            marks.add(new CandleChart.Mark(f.timeMs(), f.price(), buy, !open));
+        }
+        panel.model.BotLive.Position p = b.position();
+        String tag = p == null ? "" : p.side() + " " + panel.ui.trader.BotTexts.qty(p.qty()) + (Double.isFinite(p.unrealized())
+                ? " · " + panel.ui.trader.BotTexts.usdSigned(p.unrealized()) : "");
+        c.setBotOverlay(marks, p == null ? Double.NaN : p.entry(), p == null ? Double.NaN : p.stop(), p == null ? Double.NaN : p.target(), tag);
+    }
+
     boolean showingCandles() {
         return chart != null && chart.isVisible();
     }
@@ -94,35 +238,36 @@ final class ChartPanel extends VBox {
     }
 
     void apply(TraderSnapshot t, DeskModel.Feed feed) {
-        Fx.text(title, ((t.symbol == null || t.symbol.isBlank() ? "N/A" : t.symbol) + " · 1m · Candles").toUpperCase(java.util.Locale.ROOT));
+        symbol = t.symbol == null || t.symbol.isBlank() ? "N/A" : t.symbol;
+        updateTitle();
         Fx.text(venue, DeskModel.venue(t.market).toUpperCase(java.util.Locale.ROOT));
         boolean candles = feed.showsMarketData() && !t.candles.isEmpty();
         if (candles) {
             if (chart == null) {
                 chart = new CandleChart(List.copyOf(t.candles));
+                chart.setId("desk-candles");
                 chart.setMinSize(0, 0);
                 chart.setPrefHeight(0);
+                chart.setInterval(interval);
+                chart.setOnViewChanged(this::syncTools);
                 plot.getChildren().add(1, chart);
             } else if (!Objects.equals(shown, t.candles)) {
                 chart.setCandles(List.copyOf(t.candles));
             }
             shown = List.copyOf(t.candles);
+            chart.setLivePrice(t.price == null ? Double.NaN : t.price);
+            overlay(chart);
             chart.setOpacity(feed.looksStale() ? 0.6 : 1); // staleDim: mantém o valor, não parece vivo
         }
         if (chart != null) {
             Fx.visible(chart, candles);
         }
         Fx.visible(placeholder, !candles);
-        // eixo de tempo: horários REAIS de abertura dos candles (hora local); sem horário (dados sem timestamp) o eixo some
-        boolean timed = candles && t.candles.get(0).openTimeMs() > 0;
-        Fx.shown(timeRow, !candles || timed);
-        if (timed) {
-            int n = t.candles.size();
-            for (int k = 0; k < axisLabels.size(); k++) {
-                long ms = t.candles.get((int) Math.round(k * (n - 1) / (double) (axisLabels.size() - 1))).openTimeMs();
-                Fx.text(axisLabels.get(k), AXIS_TIME.format(java.time.Instant.ofEpochMilli(ms)));
-            }
-        } else if (!candles) {
+        // com velas, o eixo de horário é desenhado no próprio gráfico (alinhado às velas, acompanha zoom e arraste);
+        // a faixa "--:--" só existe na espera
+        Fx.shown(timeRow, !candles);
+        syncTools();
+        if (!candles) {
             for (Label axis : axisLabels) {
                 Fx.text(axis, "--:--");
             }
